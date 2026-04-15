@@ -1,0 +1,118 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum MessageRole {
+  system
+  user
+  assistant
+}
+
+enum MessageStatus {
+  complete
+  error
+}
+
+enum ModelRequestStatus {
+  success
+  error
+}
+
+model User {
+  id             String              @id @default(cuid())
+  email          String              @unique
+  passwordHash   String
+  createdAt      DateTime            @default(now())
+  lastLoginAt    DateTime?
+  sessions       Session[]
+  conversations  Conversation[]
+  requestLogs    ModelRequestLog[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model ModelInfo {
+  id                String              @id
+  providerId        String
+  providerName      String
+  modelKey          String
+  displayName       String
+  shortName         String
+  description       String
+  defaultParameters Json
+  conversations     Conversation[]
+  messages          Message[]
+  requestLogs       ModelRequestLog[]
+}
+
+model Conversation {
+  id                   String   @id @default(cuid())
+  userId               String
+  title                String
+  modelId              String
+  sourceConversationId String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  user               User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  model              ModelInfo      @relation(fields: [modelId], references: [id])
+  sourceConversation Conversation?  @relation("ConversationSource", fields: [sourceConversationId], references: [id], onDelete: SetNull)
+  branchedConversations Conversation[] @relation("ConversationSource")
+  messages           Message[]
+  requestLogs        ModelRequestLog[]
+
+  @@index([userId])
+  @@index([modelId])
+  @@index([sourceConversationId])
+}
+
+model Message {
+  id                String         @id @default(cuid())
+  conversationId    String
+  role              MessageRole
+  content           String
+  modelId           String
+  status            MessageStatus
+  createdAt         DateTime       @default(now())
+  parameterSnapshot Json?
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  model        ModelInfo    @relation(fields: [modelId], references: [id])
+
+  @@index([conversationId])
+  @@index([modelId])
+}
+
+model ModelRequestLog {
+  id            String             @id @default(cuid())
+  userId        String
+  conversationId String
+  modelId       String
+  providerId    String
+  requestStatus ModelRequestStatus
+  latencyMs     Int
+  errorCode     String?
+  createdAt     DateTime           @default(now())
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversation Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  model        ModelInfo     @relation(fields: [modelId], references: [id])
+
+  @@index([userId])
+  @@index([conversationId])
+  @@index([modelId])
+}
