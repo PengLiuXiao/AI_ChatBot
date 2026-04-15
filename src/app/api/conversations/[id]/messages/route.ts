@@ -1,0 +1,90 @@
+import { NextResponse } from 'next/server';
+import { z } from 'zod';
+
+import { prisma } from '@/lib/db';
+import { mergeParameters, type ParameterSnapshot } from '@/lib/parameters';
+import { sendMessage } from '@/domain/message/send-message-service';
+
+const messageSchema = z.object({
+  content: z.string().trim().min(1),
+  parameters: z
+    .object({
+      systemPrompt: z.string(),
+      temperature: z.number(),
+      topP: z.number(),
+      maxTokens: z.number().int()
+    })
+    .partial()
+    .optional()
+});
+
+type RouteContext = {
+  params: {
+    id: string;
+  };
+};
+
+function mapGatewayErrorCode(error: unknown): 'MODEL_TIMEOUT' | 'MODEL_UNAVAILABLE' {
+  if (error && typeof error === 'object' && 'code' in error) {
+    const code = String((error as { code: unknown }).code).toUpperCase();
+    if (code === 'TIMEOUT' || code === 'MODEL_TIMEOUT') {
+      return 'MODEL_TIMEOUT';
+    }
+  }
+
+  if (error instanceof Error && /timeout/i.test(error.message)) {
+    return 'MODEL_TIMEOUT';
+  }
+
+  return 'MODEL_UNAVAILABLE';
+}
+
+export async function POST(request: Request, { params }: RouteContext) {
+  try {
+    const body = await request.json();
+    const parsed = messageSchema.safeParse(body);
+
+    if (!parsed.success) {
+      return NextResponse.json({ error: 'INVALID_INPUT' }, { status: 400 });
+    }
+
+    const conversation = await prisma.conversation.findUnique({
+      where: {
+        id: params.id
+      },
+      include: {
+        model: true
+      }
+    });
+
+    if (!conversation || !conversation.model) {
+      return NextResponse.json({ error: 'NOT_FOUND' }, { status: 404 });
+    }
+
+    const parameterSnapshot = mergeParameters(
+      conversation.model.defaultParameters as ParameterSnapshot,
+      parsed.data.parameters ?? {}
+    );
+
+    let result;
+    try {
+      result = await sendMessage(
+        {
+          conversationId: conversation.id,
+          content: parsed.data.content,
+          parameters: parameterSnapshot
+        },
+        {
+          prisma
+        }
+      );
+    } catch (error) {
+      const mappedCode = mapGatewayErrorCode(error);
+      return NextResponse.json({ error: mappedCode }, { status: 503 });
+    }
+
+    return NextResponse.json(result, { status: 201 });
+  } catch {
+    return NextResponse.json({ error: 'INTERNAL_SERVER_ERROR' }, { status: 500 });
+  }
+}
