@@ -28,6 +28,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
       systemPrompt: 'You are a helpful assistant.',
       temperature: 0.7,
       topP: 1,
+      maxTokens: 4096
+    }
   },
   {
     id: 'deepseek:deepseek-chat',

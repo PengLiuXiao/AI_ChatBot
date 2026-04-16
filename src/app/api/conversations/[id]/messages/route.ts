@@ -67,6 +67,9 @@ export async function POST(request: Request, { params }: RouteContext) {
       parsed.data.parameters ?? {}
     );
 
+    const supportedHttpProviders = ['deepseek', 'volcengine'];
+    const useHttpGateway = supportedHttpProviders.includes(conversation.model.providerId);
+
     let result;
     try {
       result = await sendMessage(
@@ -77,7 +80,7 @@ export async function POST(request: Request, { params }: RouteContext) {
         },
         {
           prisma,
-          gateway: new HttpSendMessageGateway(prisma)
+          ...(useHttpGateway ? { gateway: new HttpSendMessageGateway(prisma) } : {})
         }
       );
     } catch (error) {
