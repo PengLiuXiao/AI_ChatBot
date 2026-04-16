@@ -1,1 +1,26 @@
+# dependencies
 node_modules
+
+# next.js
+.next/
+out/
+
+# env files
+.env
+.env.local
+.env.*.local
+
+# prisma generated
+prisma/prisma/
+
+# debug
+npm-debug.log*
+
+# testing
+test-results/
+playwright-report/
+
+# misc
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts
