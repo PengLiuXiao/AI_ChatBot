@@ -16,11 +16,14 @@
 DATABASE_URL="file:./prisma/dev.db"
 OPENAI_API_KEY="<your-openai-key>"
 ANTHROPIC_API_KEY="<your-anthropic-key>"
+DEEPSEEK_API_KEY="<your-deepseek-key>"
+VOLCENGINE_API_KEY="<your-volcengine-key>"
+VOLCENGINE_EP_ID="<your-doubao-endpoint-id>"
 ```
 
 说明：
 - `DATABASE_URL` 必填。
-- `OPENAI_API_KEY` 与 `ANTHROPIC_API_KEY` 在接入真实供应商调用时必填。
+- 至少需要配置一家模型供应商的 Key 和对应端点才能实际聊天。
 
 ## 常用命令
 

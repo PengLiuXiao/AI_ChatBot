@@ -28,6 +28,49 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
       systemPrompt: 'You are a helpful assistant.',
       temperature: 0.7,
       topP: 1,
+  },
+  {
+    id: 'deepseek:deepseek-chat',
+    providerId: 'deepseek',
+    providerName: 'DeepSeek',
+    modelKey: 'deepseek-chat',
+    displayName: 'DeepSeek Chat (V3)',
+    shortName: 'V3',
+    description: 'DeepSeek V3 model for general conversation.',
+    defaultParameters: {
+      systemPrompt: 'You are a helpful assistant.',
+      temperature: 0.7,
+      topP: 1,
+      maxTokens: 4096
+    }
+  },
+  {
+    id: 'deepseek:deepseek-reasoner',
+    providerId: 'deepseek',
+    providerName: 'DeepSeek',
+    modelKey: 'deepseek-reasoner',
+    displayName: 'DeepSeek Reasoner (R1)',
+    shortName: 'R1',
+    description: 'DeepSeek R1 model with advanced reasoning.',
+    defaultParameters: {
+      systemPrompt: 'You are a helpful assistant.',
+      temperature: 0.7,
+      topP: 1,
+      maxTokens: 4096
+    }
+  },
+  {
+    id: 'volcengine:doubao-pro',
+    providerId: 'volcengine',
+    providerName: 'Volcengine',
+    modelKey: 'doubao-pro',
+    displayName: 'Doubao Pro',
+    shortName: 'Doubao',
+    description: 'Volcengine Doubao Pro model.',
+    defaultParameters: {
+      systemPrompt: 'You are a helpful assistant.',
+      temperature: 0.7,
+      topP: 1,
       maxTokens: 4096
     }
   }

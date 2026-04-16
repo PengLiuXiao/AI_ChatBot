@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { mergeParameters, type ParameterSnapshot } from '@/lib/parameters';
 import { sendMessage } from '@/domain/message/send-message-service';
+import { HttpSendMessageGateway } from '@/modules/gateway/http-gateway';
 
 const messageSchema = z.object({
   content: z.string().trim().min(1),
@@ -75,7 +76,8 @@ export async function POST(request: Request, { params }: RouteContext) {
           parameters: parameterSnapshot
         },
         {
-          prisma
+          prisma,
+          gateway: new HttpSendMessageGateway(prisma)
         }
       );
     } catch (error) {
