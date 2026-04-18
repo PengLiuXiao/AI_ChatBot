@@ -1,0 +1,50 @@
+:root {
+  color-scheme: dark;
+  --background: #07111f;
+  --panel: rgba(8, 14, 28, 0.86);
+  --panel-strong: rgba(10, 17, 34, 0.96);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --text-primary: #f3f7ff;
+  --text-secondary: #b9c6da;
+  --text-muted: #7d8ca7;
+  --text-subtle: #93a5c2;
+  --accent: #68d8ff;
+  --accent-strong: #2f92ff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--background);
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text-primary);
+  font-family:
+    "IBM Plex Sans",
+    "Segoe UI",
+    sans-serif;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+p,
+h1,
+h2,
+h3,
+span {
+  margin: 0;
+}
