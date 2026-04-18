@@ -1,0 +1,160 @@
+.root {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  align-items: end;
+}
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(1, 5, 16, 0.62);
+  border: 0;
+  cursor: pointer;
+}
+
+.panel {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 1rem;
+  max-height: min(88vh, 52rem);
+  overflow: auto;
+  background: rgba(10, 17, 34, 0.98);
+  border: 1px solid rgba(91, 192, 255, 0.16);
+  border-radius: 1.5rem 1.5rem 0 0;
+  box-shadow: 0 -24px 80px rgba(2, 7, 19, 0.55);
+  padding: 1.1rem;
+  animation: slideUp 180ms ease;
+}
+
+.header {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.eyebrow {
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.title {
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  margin-top: 0.35rem;
+}
+
+.copy {
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+  line-height: 1.6;
+  margin-top: 0.45rem;
+}
+
+.closeButton {
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 0.6rem 0.9rem;
+}
+
+.closeButton:focus-visible,
+.scrim:focus-visible,
+.field input:focus-visible,
+.field textarea:focus-visible {
+  outline: 2px solid rgba(91, 192, 255, 0.78);
+  outline-offset: 2px;
+}
+
+.tip {
+  border: 1px solid rgba(91, 192, 255, 0.16);
+  border-radius: 1rem;
+  background: rgba(15, 55, 94, 0.28);
+  color: var(--text-primary);
+  font-size: 0.88rem;
+  line-height: 1.6;
+  padding: 0.85rem 0.95rem;
+}
+
+.fieldGroup {
+  display: grid;
+  gap: 0.95rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.5rem;
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.field input,
+.field textarea {
+  width: 100%;
+  border: 1px solid var(--border-subtle);
+  border-radius: 1rem;
+  background: rgba(4, 8, 19, 0.92);
+  color: var(--text-primary);
+  font: inherit;
+  padding: 0.85rem 0.95rem;
+}
+
+.field textarea {
+  min-height: 11rem;
+  resize: vertical;
+}
+
+.metrics {
+  display: grid;
+  gap: 0.85rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 720px) {
+  .metrics {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (min-width: 1100px) {
+  .root {
+    position: static;
+    inset: auto;
+    display: block;
+  }
+
+  .scrim {
+    display: none;
+  }
+
+  .panel {
+    max-height: none;
+    border-radius: 1.6rem;
+    box-shadow: none;
+    padding: 1.25rem;
+  }
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

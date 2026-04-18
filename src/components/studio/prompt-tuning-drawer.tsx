@@ -1,180 +1,147 @@
 'use client';
 
-import React from 'react';
-import type { CSSProperties } from 'react';
+import React, { useEffect } from 'react';
+
+import type { StudioParameters } from './workspace-types';
+import styles from './prompt-tuning-drawer.module.css';
 
 type PromptTuningDrawerProps = {
-  systemPrompt: string;
-  temperature: number;
-  topP: number;
-  maxTokens: number;
+  isOpen: boolean;
+  parameters: StudioParameters;
+  onClose: () => void;
+  onChange: (parameters: StudioParameters) => void;
 };
 
-const drawerStyle: CSSProperties = {
-  display: 'grid',
-  gap: 16,
-  alignContent: 'start',
-  border: '1px solid rgba(148, 163, 184, 0.18)',
-  borderRadius: 28,
-  background: 'rgba(15, 23, 42, 0.88)',
-  padding: 20,
-  minWidth: 0
-};
+function parseNumber(value: string, fallback: number): number {
+  const nextValue = Number(value);
 
-const headerStyle: CSSProperties = {
-  display: 'grid',
-  gap: 8
-};
-
-const eyebrowStyle: CSSProperties = {
-  color: '#67e8f9',
-  fontSize: 12,
-  fontWeight: 700,
-  letterSpacing: '0.12em',
-  margin: 0,
-  textTransform: 'uppercase'
-};
-
-const titleStyle: CSSProperties = {
-  color: '#f8fafc',
-  fontSize: 20,
-  fontWeight: 800,
-  letterSpacing: '-0.03em',
-  margin: 0
-};
-
-const copyStyle: CSSProperties = {
-  color: '#cbd5e1',
-  fontSize: 13,
-  lineHeight: 1.6,
-  margin: 0
-};
-
-const fieldGroupStyle: CSSProperties = {
-  display: 'grid',
-  gap: 12
-};
-
-const labelStyle: CSSProperties = {
-  display: 'grid',
-  gap: 8,
-  color: '#e2e8f0',
-  fontSize: 13,
-  fontWeight: 700
-};
-
-const inputStyle: CSSProperties = {
-  width: '100%',
-  border: '1px solid rgba(148, 163, 184, 0.2)',
-  borderRadius: 16,
-  background: 'rgba(2, 6, 23, 0.72)',
-  color: '#f8fafc',
-  font: 'inherit',
-  padding: '0.85rem 0.95rem'
-};
-
-const textareaStyle: CSSProperties = {
-  ...inputStyle,
-  minHeight: 180,
-  resize: 'vertical'
-};
-
-const metricsStyle: CSSProperties = {
-  display: 'grid',
-  gap: 10,
-  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))'
-};
-
-const metricLabelStyle: CSSProperties = {
-  display: 'grid',
-  gap: 6,
-  color: '#e2e8f0',
-  fontSize: 13,
-  fontWeight: 700
-};
-
-const metricInputStyle: CSSProperties = {
-  ...inputStyle,
-  textAlign: 'center'
-};
-
-const noteStyle: CSSProperties = {
-  border: '1px solid rgba(56, 189, 248, 0.24)',
-  borderRadius: 18,
-  background: 'rgba(8, 47, 73, 0.46)',
-  color: '#bae6fd',
-  fontSize: 13,
-  lineHeight: 1.6,
-  margin: 0,
-  padding: '0.9rem 1rem'
-};
+  return Number.isFinite(nextValue) ? nextValue : fallback;
+}
 
 export function PromptTuningDrawer({
-  systemPrompt,
-  temperature,
-  topP,
-  maxTokens
+  isOpen,
+  parameters,
+  onClose,
+  onChange
 }: PromptTuningDrawerProps) {
+  useEffect(() => {
+    if (!isOpen) {
+      return undefined;
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
+  if (!isOpen) {
+    return null;
+  }
+
   return (
-    <aside style={drawerStyle} data-side="right" aria-label="Prompt Tuning">
-      <div style={headerStyle}>
-        <p style={eyebrowStyle}>Inspector</p>
-        <h2 style={titleStyle}>Prompt Tuning</h2>
-        <p style={copyStyle}>Tuning stays on the branch, so model changes remain easy to compare.</p>
-      </div>
-
-      <p style={noteStyle}>切换模型=新分支</p>
-
-      <div style={fieldGroupStyle}>
-        <label style={labelStyle}>
-          System Prompt
-          <textarea
-            aria-label="System Prompt"
-            defaultValue={systemPrompt}
-            style={textareaStyle}
-          />
-        </label>
-
-        <div style={metricsStyle}>
-          <label style={metricLabelStyle}>
-            Temperature
-            <input
-              aria-label="Temperature"
-              type="number"
-              min="0"
-              max="2"
-              step="0.1"
-              defaultValue={temperature}
-              style={metricInputStyle}
-            />
-          </label>
-
-          <label style={metricLabelStyle}>
-            Top P
-            <input
-              aria-label="Top P"
-              type="number"
-              min="0"
-              max="1"
-              step="0.01"
-              defaultValue={topP}
-              style={metricInputStyle}
-            />
-          </label>
-
-          <label style={metricLabelStyle}>
-            Max Tokens
-            <input
-              aria-label="Max Tokens"
-              type="number"
-              min="1"
-              step="1"
-              defaultValue={maxTokens}
-              style={metricInputStyle}
-            />
-          </label>
+    <div className={styles.root}>
+      <button
+        type="button"
+        aria-label="关闭提示调优遮罩"
+        className={styles.scrim}
+        onClick={onClose}
+      />
+      <aside className={styles.panel} data-side="right" aria-label="提示调优面板">
+        <div className={styles.header}>
+          <div>
+            <div className={styles.eyebrow}>Branch Inspector</div>
+            <h3 className={styles.title}>提示调优</h3>
+            <p className={styles.copy}>当前分支的提示词和采样参数会被单独保存，方便你回到任意分支继续对比。</p>
+          </div>
+          <button
+            type="button"
+            aria-label="关闭提示调优"
+            className={styles.closeButton}
+            onClick={onClose}
+          >
+            关闭
+          </button>
         </div>
-      </div>
-    </aside>
+
+        <p className={styles.tip}>切换模型会派生新分支，但不会覆盖当前分支已经调好的参数。</p>
+
+        <div className={styles.fieldGroup}>
+          <label className={styles.field}>
+            系统提示词
+            <textarea
+              aria-label="系统提示词"
+              value={parameters.systemPrompt}
+              onChange={(event) =>
+                onChange({
+                  ...parameters,
+                  systemPrompt: event.target.value
+                })
+              }
+            />
+          </label>
+
+          <div className={styles.metrics}>
+            <label className={styles.field}>
+              温度
+              <input
+                aria-label="温度"
+                type="number"
+                min="0"
+                max="2"
+                step="0.1"
+                value={parameters.temperature}
+                onChange={(event) =>
+                  onChange({
+                    ...parameters,
+                    temperature: parseNumber(event.target.value, parameters.temperature)
+                  })
+                }
+              />
+            </label>
+
+            <label className={styles.field}>
+              Top P
+              <input
+                aria-label="Top P"
+                type="number"
+                min="0"
+                max="1"
+                step="0.01"
+                value={parameters.topP}
+                onChange={(event) =>
+                  onChange({
+                    ...parameters,
+                    topP: parseNumber(event.target.value, parameters.topP)
+                  })
+                }
+              />
+            </label>
+
+            <label className={styles.field}>
+              最大 Tokens
+              <input
+                aria-label="最大 Tokens"
+                type="number"
+                min="1"
+                step="1"
+                value={parameters.maxTokens}
+                onChange={(event) =>
+                  onChange({
+                    ...parameters,
+                    maxTokens: parseNumber(event.target.value, parameters.maxTokens)
+                  })
+                }
+              />
+            </label>
+          </div>
+        </div>
+      </aside>
+    </div>
   );
 }
