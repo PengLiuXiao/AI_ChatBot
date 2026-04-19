@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockFindConversation = vi.fn();
 const mockSendMessage = vi.fn();
+const mockFindModelById = vi.fn();
+const mockIsModelConfigured = vi.fn();
 
 vi.mock('@/lib/db', () => ({
   prisma: {
@@ -15,11 +17,18 @@ vi.mock('@/domain/message/send-message-service', () => ({
   sendMessage: (...args: unknown[]) => mockSendMessage(...args)
 }));
 
+vi.mock('@/modules/model/catalog', () => ({
+  findModelById: (...args: unknown[]) => mockFindModelById(...args),
+  isModelConfigured: (...args: unknown[]) => mockIsModelConfigured(...args)
+}));
+
 import { POST as messageRoute } from '@/app/api/conversations/[id]/messages/route';
 
 beforeEach(() => {
   mockFindConversation.mockReset();
   mockSendMessage.mockReset();
+  mockFindModelById.mockReset();
+  mockIsModelConfigured.mockReset();
 
   mockFindConversation.mockResolvedValue({
     id: 'conversation-1',
@@ -34,6 +43,11 @@ beforeEach(() => {
       }
     }
   });
+  mockFindModelById.mockReturnValue({
+    id: 'openai:gpt-4.1',
+    providerId: 'openai'
+  });
+  mockIsModelConfigured.mockReturnValue(true);
 });
 
 describe('message route error handling', () => {
@@ -54,9 +68,9 @@ describe('message route error handling', () => {
         })
       }),
       {
-        params: {
+        params: Promise.resolve({
           id: 'conversation-1'
-        }
+        })
       }
     );
 
@@ -80,9 +94,9 @@ describe('message route error handling', () => {
         })
       }),
       {
-        params: {
+        params: Promise.resolve({
           id: 'conversation-1'
-        }
+        })
       }
     );
 

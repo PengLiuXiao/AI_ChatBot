@@ -105,6 +105,25 @@
   min-width: 0;
 }
 
+.emptyState {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.5rem 0.35rem;
+}
+
+.emptyTitle {
+  font-size: 1.55rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.emptyCopy {
+  color: var(--text-secondary);
+  font-size: 0.98rem;
+  line-height: 1.7;
+  max-width: 58ch;
+}
+
 @media (min-width: 960px) {
   .workspace {
     grid-template-columns: minmax(17rem, 20rem) minmax(0, 1fr);

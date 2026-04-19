@@ -27,13 +27,13 @@ export function ModelSwitcher({
             <button
               key={model.id}
               type="button"
-              aria-label={`切换到 ${model.provider} ${model.name}`}
+              aria-label={`切换到 ${model.providerName} ${model.displayName}`}
               aria-pressed={isSelected}
               className={[styles.button, isSelected ? styles.buttonActive : ''].join(' ').trim()}
               onClick={() => onSelectModel(model.id)}
             >
-              <span className={styles.provider}>{model.provider}</span>
-              <span className={styles.name}>{model.name}</span>
+              <span className={styles.provider}>{model.providerName}</span>
+              <span className={styles.name}>{model.displayName}</span>
               <span className={styles.description}>{model.description}</span>
             </button>
           );

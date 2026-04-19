@@ -85,3 +85,27 @@ export function findModelById(modelId: string) {
     (model) => model.providerId === providerId && model.modelKey === modelKey
   );
 }
+
+export function isModelConfigured(
+  model: ModelCatalogEntry,
+  env: NodeJS.ProcessEnv = process.env
+) {
+  switch (model.providerId) {
+    case 'openai':
+      return Boolean(env.OPENAI_API_KEY);
+    case 'anthropic':
+      return Boolean(env.ANTHROPIC_API_KEY);
+    case 'deepseek':
+      return Boolean(env.DEEPSEEK_API_KEY);
+    case 'volcengine':
+      return Boolean(env.VOLCENGINE_API_KEY && env.VOLCENGINE_EP_ID);
+    default:
+      return false;
+  }
+}
+
+export function getAvailableModelCatalog(
+  env: NodeJS.ProcessEnv = process.env
+) {
+  return MODEL_CATALOG.filter((model) => isModelConfigured(model, env));
+}

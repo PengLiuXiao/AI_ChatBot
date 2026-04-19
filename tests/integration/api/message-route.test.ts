@@ -2,7 +2,7 @@ import { execSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { PrismaClient } from '@prisma/client';
 
@@ -19,8 +19,12 @@ async function seedModelInfo(
   displayName: string,
   shortName: string
 ) {
-  return prisma.modelInfo.create({
-    data: {
+  return prisma.modelInfo.upsert({
+    where: {
+      id
+    },
+    update: {},
+    create: {
       id,
       providerId,
       providerName,
@@ -131,8 +135,92 @@ afterAll(async () => {
   rmSync(dbPath, { force: true });
 });
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
 describe('/api/conversations/[id]/messages', () => {
+  it('returns MODEL_NOT_CONFIGURED when the conversation model is unavailable in the current env', async () => {
+    const user = await prisma.user.create({
+      data: {
+        email: 'route-message-unconfigured@test.com',
+        passwordHash: 'hashed-password'
+      }
+    });
+
+    const model = await seedModelInfo(
+      'openai:gpt-4.1',
+      'openai',
+      'OpenAI',
+      'GPT-4.1',
+      'GPT-4.1'
+    );
+
+    const conversation = await prisma.conversation.create({
+      data: {
+        userId: user.id,
+        title: '未配置模型消息路由',
+        modelId: model.id
+      }
+    });
+
+    const response = await messageRoute.POST(
+      new Request(`http://localhost/api/conversations/${conversation.id}/messages`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json'
+        },
+        body: JSON.stringify({
+          content: '请帮我总结一下。'
+        })
+      }),
+      {
+        params: Promise.resolve({
+          id: conversation.id
+        })
+      }
+    );
+
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({
+      error: 'MODEL_NOT_CONFIGURED'
+    });
+
+    const persistedMessages = await prisma.message.findMany({
+      where: {
+        conversationId: conversation.id
+      }
+    });
+
+    expect(persistedMessages).toHaveLength(0);
+  });
+
   it('persists the assistant parameter snapshot through the route', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'openai-test-key');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: '这是路由层的真实回复。'
+                }
+              }
+            ]
+          }),
+          {
+            status: 200,
+            headers: {
+              'content-type': 'application/json'
+            }
+          }
+        )
+      )
+    );
+
     const user = await prisma.user.create({
       data: {
         email: 'route-message@test.com',
@@ -170,9 +258,9 @@ describe('/api/conversations/[id]/messages', () => {
         })
       }),
       {
-        params: {
+        params: Promise.resolve({
           id: conversation.id
-        }
+        })
       }
     );
 

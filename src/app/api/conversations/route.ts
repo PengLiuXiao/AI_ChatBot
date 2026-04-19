@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import { prisma } from '@/lib/db';
+import { findModelById, isModelConfigured } from '@/modules/model/catalog';
+import { findOrCreateModelInfo } from '@/modules/model/model-info';
 
 const createConversationSchema = z.object({
   title: z.string().trim().min(1),
@@ -22,8 +24,13 @@ export async function GET(request: Request) {
       updatedAt: 'desc'
     }
   });
+  const availableConversations = conversations.filter((conversation) => {
+    const catalogModel = findModelById(conversation.modelId);
 
-  return NextResponse.json(conversations, { status: 200 });
+    return catalogModel ? isModelConfigured(catalogModel) : false;
+  });
+
+  return NextResponse.json(availableConversations, { status: 200 });
 }
 
 export async function POST(request: Request) {
@@ -41,11 +48,7 @@ export async function POST(request: Request) {
           id: parsed.data.userId
         }
       }),
-      prisma.modelInfo.findUnique({
-        where: {
-          id: parsed.data.modelId
-        }
-      })
+      findOrCreateModelInfo(prisma, parsed.data.modelId)
     ]);
 
     if (!user || !model) {

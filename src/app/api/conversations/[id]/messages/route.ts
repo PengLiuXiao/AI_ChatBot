@@ -5,6 +5,7 @@ import { prisma } from '@/lib/db';
 import { mergeParameters, type ParameterSnapshot } from '@/lib/parameters';
 import { sendMessage } from '@/domain/message/send-message-service';
 import { HttpSendMessageGateway } from '@/modules/gateway/http-gateway';
+import { findModelById, isModelConfigured } from '@/modules/model/catalog';
 
 const messageSchema = z.object({
   content: z.string().trim().min(1),
@@ -20,9 +21,9 @@ const messageSchema = z.object({
 });
 
 type RouteContext = {
-  params: {
+  params: Promise<{
     id: string;
-  };
+  }>;
 };
 
 function mapGatewayErrorCode(error: unknown): 'MODEL_TIMEOUT' | 'MODEL_UNAVAILABLE' {
@@ -42,6 +43,7 @@ function mapGatewayErrorCode(error: unknown): 'MODEL_TIMEOUT' | 'MODEL_UNAVAILAB
 
 export async function POST(request: Request, { params }: RouteContext) {
   try {
+    const { id } = await params;
     const body = await request.json();
     const parsed = messageSchema.safeParse(body);
 
@@ -51,7 +53,7 @@ export async function POST(request: Request, { params }: RouteContext) {
 
     const conversation = await prisma.conversation.findUnique({
       where: {
-        id: params.id
+        id
       },
       include: {
         model: true
@@ -62,13 +64,16 @@ export async function POST(request: Request, { params }: RouteContext) {
       return NextResponse.json({ error: 'NOT_FOUND' }, { status: 404 });
     }
 
+    const catalogModel = findModelById(conversation.modelId);
+
+    if (catalogModel && !isModelConfigured(catalogModel)) {
+      return NextResponse.json({ error: 'MODEL_NOT_CONFIGURED' }, { status: 409 });
+    }
+
     const parameterSnapshot = mergeParameters(
       conversation.model.defaultParameters as ParameterSnapshot,
       parsed.data.parameters ?? {}
     );
-
-    const supportedHttpProviders = ['deepseek', 'volcengine'];
-    const useHttpGateway = supportedHttpProviders.includes(conversation.model.providerId);
 
     let result;
     try {
@@ -80,7 +85,7 @@ export async function POST(request: Request, { params }: RouteContext) {
         },
         {
           prisma,
-          ...(useHttpGateway ? { gateway: new HttpSendMessageGateway(prisma) } : {})
+          gateway: new HttpSendMessageGateway(prisma)
         }
       );
     } catch (error) {
