@@ -6,9 +6,13 @@ export type StudioMessage = {
 
 export type StudioModel = {
   id: string;
-  provider: string;
-  name: string;
+  providerId: string;
+  providerName: string;
+  modelKey: string;
+  displayName: string;
+  shortName: string;
   description: string;
+  defaultParameters: StudioParameters;
 };
 
 export type StudioParameters = {
@@ -25,6 +29,8 @@ export type StudioBranch = {
   badge: string;
   parentId: string | null;
   modelId: string;
+  modelProviderName: string;
+  modelDisplayName: string;
   messages: StudioMessage[];
   parameters: StudioParameters;
 };

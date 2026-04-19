@@ -170,6 +170,24 @@
   padding: 0.72rem 1rem;
 }
 
+.sendButton:not(:disabled) {
+  background: linear-gradient(135deg, rgba(25, 149, 255, 0.95), rgba(41, 105, 255, 0.95));
+  border-color: rgba(91, 192, 255, 0.45);
+  color: #eff8ff;
+  cursor: pointer;
+}
+
+.sendButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+.error {
+  color: #ff98a3;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
 @media (max-width: 720px) {
   .toolbar {
     justify-content: flex-start;

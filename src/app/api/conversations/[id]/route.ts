@@ -3,17 +3,18 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 
 type RouteContext = {
-  params: {
+  params: Promise<{
     id: string;
-  };
+  }>;
 };
 
 export async function GET(request: Request, { params }: RouteContext) {
+  const { id } = await params;
   const userId = new URL(request.url).searchParams.get('userId')?.trim();
 
   const conversation = await prisma.conversation.findUnique({
     where: {
-      id: params.id
+      id
     },
     include: {
       model: true,

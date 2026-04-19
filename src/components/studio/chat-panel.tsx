@@ -9,6 +9,11 @@ import styles from './chat-panel.module.css';
 type ChatPanelProps = {
   branch: StudioBranch;
   models: StudioModel[];
+  composerValue: string;
+  isSending: boolean;
+  errorMessage: string | null;
+  onComposerChange: (value: string) => void;
+  onSendMessage: () => void;
   onSelectModel: (modelId: string) => void;
   onOpenPromptTuning: () => void;
 };
@@ -22,10 +27,15 @@ const roleLabelMap = {
 export function ChatPanel({
   branch,
   models,
+  composerValue,
+  isSending,
+  errorMessage,
+  onComposerChange,
+  onSendMessage,
   onSelectModel,
   onOpenPromptTuning
 }: ChatPanelProps) {
-  const activeModel = models.find((model) => model.id === branch.modelId);
+  const canSend = composerValue.trim().length > 0 && !isSending;
 
   return (
     <section className={styles.panel} aria-label="会话面板">
@@ -37,7 +47,9 @@ export function ChatPanel({
             <p className={styles.summary}>{branch.summary}</p>
           </div>
           <div className={styles.toolbar}>
-            <span className={styles.pill}>当前模型：{activeModel?.provider} {activeModel?.name}</span>
+            <span className={styles.pill}>
+              当前模型：{branch.modelProviderName} {branch.modelDisplayName}
+            </span>
             <button
               type="button"
               aria-label="打开提示调优"
@@ -71,14 +83,22 @@ export function ChatPanel({
           aria-label="消息输入框"
           className={styles.composerTextarea}
           placeholder="继续描述你要在当前分支验证的想法。"
-          defaultValue="试着切换模型，观察左侧分支栈如何追加一个可对比的新分支。"
+          value={composerValue}
+          onChange={(event) => onComposerChange(event.target.value)}
         />
         <div className={styles.composerActions}>
           <p className={styles.hint}>模型切换会派生新分支，因此每个分支都能保留自己的提示词与对话上下文。</p>
-          <button type="button" className={styles.sendButton} disabled>
-            发送（即将开放）
+          <button
+            type="button"
+            aria-label="发送消息"
+            className={styles.sendButton}
+            disabled={!canSend}
+            onClick={onSendMessage}
+          >
+            {isSending ? '发送中...' : '发送消息'}
           </button>
         </div>
+        {errorMessage ? <p className={styles.error}>{errorMessage}</p> : null}
       </div>
     </section>
   );
