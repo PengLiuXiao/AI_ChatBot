@@ -37,6 +37,12 @@ npm run test:watch
 npm run test:e2e
 ```
 
+开发态继续使用默认的 `.next`，生产构建会把产物写入 `.next/build`。
+这样可以在 `npm run dev` 运行时安全执行 `npm run build`，避免两者互相覆盖产物。
+
+本地手工访问和 E2E 均兼容 `http://localhost:3000` 与 `http://127.0.0.1:3000`。
+Playwright 会显式使用 `127.0.0.1:3000` 启动并访问开发服务。
+
 ## Prisma
 
 ```bash
