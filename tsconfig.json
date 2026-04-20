@@ -38,7 +38,8 @@
     "src",
     "tests",
     "vitest.config.ts",
-    ".next/types/**/*.ts"
+    ".next/types/**/*.ts",
+    ".next/build/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"
