@@ -12,25 +12,31 @@ const createConversationSchema = z.object({
 });
 
 export async function GET(request: Request) {
-  const userId = new URL(request.url).searchParams.get('userId')?.trim();
+  try {
+    const userId = new URL(request.url).searchParams.get('userId')?.trim();
 
-  const conversations = await prisma.conversation.findMany({
-    where: userId
-      ? {
-          userId
-        }
-      : undefined,
-    orderBy: {
-      updatedAt: 'desc'
-    }
-  });
-  const availableConversations = conversations.filter((conversation) => {
-    const catalogModel = findModelById(conversation.modelId);
+    const conversations = await prisma.conversation.findMany({
+      where: userId
+        ? {
+            userId
+          }
+        : undefined,
+      orderBy: {
+        updatedAt: 'desc'
+      }
+    });
+    const availableConversations = conversations.filter((conversation) => {
+      const catalogModel = findModelById(conversation.modelId);
 
-    return catalogModel ? isModelConfigured(catalogModel) : false;
-  });
+      return catalogModel ? isModelConfigured(catalogModel) : false;
+    });
 
-  return NextResponse.json(availableConversations, { status: 200 });
+    return NextResponse.json(availableConversations, { status: 200 });
+  } catch (error) {
+    console.error('[api/conversations] failed to load conversations', error);
+
+    return NextResponse.json({ error: 'INTERNAL_SERVER_ERROR' }, { status: 500 });
+  }
 }
 
 export async function POST(request: Request) {

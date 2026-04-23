@@ -82,4 +82,17 @@ describe('/api/conversations', () => {
       })
     ]);
   });
+
+  it('returns 500 when the database lookup throws', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockFindMany.mockRejectedValue(new Error('database unavailable'));
+
+    const response = await GET(new Request('http://localhost/api/conversations'));
+
+    expect(response.status).toBe(500);
+    await expect(response.json()).resolves.toEqual({
+      error: 'INTERNAL_SERVER_ERROR'
+    });
+    expect(errorSpy).toHaveBeenCalled();
+  });
 });
