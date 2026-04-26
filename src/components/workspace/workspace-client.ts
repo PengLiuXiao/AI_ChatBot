@@ -100,7 +100,7 @@ export function toWorkspaceBranch(
       conversation.model?.displayName ?? matchedModel?.displayName ?? conversation.modelId,
     messages: conversation.messages,
     parameters: { ...defaultParameters },
-    updatedAt: conversation.updatedAt
+    updatedAt: conversation.updatedAt ?? new Date(0).toISOString()
   };
 }
 

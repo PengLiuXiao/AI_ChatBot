@@ -197,6 +197,10 @@ describe('WorkspaceShell', () => {
       'data-depth',
       '1'
     );
+
+    const historyButtons = screen.getAllByRole('button', { name: /查看会话/ });
+    expect(historyButtons[0]).toHaveAccessibleName('查看会话 架构探索');
+    expect(historyButtons[1]).toHaveAccessibleName('查看会话 架构探索 · Claude');
   });
 
   it('opens and closes the full parameter panel from the top bar button', async () => {
@@ -212,6 +216,8 @@ describe('WorkspaceShell', () => {
     await waitFor(() => {
       expect(screen.getByRole('button', { name: '参数' })).toBeVisible();
     });
+
+    expect(screen.queryByRole('complementary', { name: '参数设置' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '参数' }));
     expect(screen.getByRole('complementary', { name: '参数设置' })).toBeVisible();
@@ -250,5 +256,157 @@ describe('WorkspaceShell', () => {
         within(screen.getByLabelText('消息列表')).getByText('这是新的助手回复。')
       ).toBeVisible();
     });
+  });
+
+  it('restores the selected branch parameters back to the model defaults', async () => {
+    render(
+      <WorkspaceShell
+        currentUser={{
+          id: 'user-1',
+          email: 'alice@example.com'
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '参数' })).toBeVisible();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '参数' }));
+
+    const prompt = screen.getByLabelText('系统提示词');
+    fireEvent.change(prompt, {
+      target: {
+        value: '一个自定义系统提示词'
+      }
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '恢复默认' }));
+
+    expect(screen.getByLabelText('系统提示词')).toHaveValue('openai system prompt');
+  });
+
+  it('opens the parameter panel from the top bar even when there is no conversation yet', async () => {
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+
+      if (url === '/api/models' && method === 'GET') {
+        return jsonResponse(models);
+      }
+
+      if (url === '/api/conversations' && method === 'GET') {
+        return jsonResponse([]);
+      }
+
+      return Promise.reject(new Error(`Unhandled fetch: ${method} ${url}`));
+    });
+
+    render(
+      <WorkspaceShell
+        currentUser={{
+          id: 'user-1',
+          email: 'alice@example.com'
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '参数' })).toBeVisible();
+    });
+
+    expect(screen.getByRole('heading', { name: '历史记录' })).toBeVisible();
+    expect(screen.getByText('暂无历史会话')).toBeVisible();
+    expect(screen.getByRole('heading', { name: '输入第一条 Prompt' })).toBeVisible();
+    expect(screen.queryByRole('complementary', { name: '参数设置' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '参数' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('complementary', { name: '参数设置' })).toBeVisible();
+    });
+  });
+
+  it('shows model list and creates the first conversation from the empty state composer', async () => {
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+
+      if (url === '/api/models' && method === 'GET') {
+        return jsonResponse(models);
+      }
+
+      if (url === '/api/conversations' && method === 'GET') {
+        return jsonResponse([]);
+      }
+
+      if (url === '/api/conversations' && method === 'POST') {
+        return jsonResponse(
+          {
+            id: 'first-conversation',
+            title: '帮我做一个重构方案',
+            modelId: 'openai:gpt-4.1',
+            sourceConversationId: null,
+            updatedAt: '2026-04-23T12:30:00.000Z'
+          },
+          201
+        );
+      }
+
+      if (url === '/api/conversations/first-conversation/messages' && method === 'POST') {
+        return jsonResponse(
+          {
+            userMessage: {
+              id: 'first-user-message',
+              role: 'user',
+              content: '帮我做一个重构方案'
+            },
+            assistantMessage: {
+              id: 'first-assistant-message',
+              role: 'assistant',
+              content: '这是第一条会话的回复。'
+            }
+          },
+          201
+        );
+      }
+
+      return Promise.reject(new Error(`Unhandled fetch: ${method} ${url}`));
+    });
+
+    render(
+      <WorkspaceShell
+        currentUser={{
+          id: 'user-1',
+          email: 'alice@example.com'
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: '输入第一条 Prompt' })).toBeVisible();
+    });
+
+    expect(screen.getByLabelText('消息输入框')).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: '参数' }));
+    expect(screen.getByText('模型选择')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /Claude Sonnet/ }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭参数面板' }));
+
+    fireEvent.change(screen.getByLabelText('消息输入框'), {
+      target: {
+        value: '帮我做一个重构方案'
+      }
+    });
+    fireEvent.click(screen.getByRole('button', { name: '开始第一条对话' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: '帮我做一个重构方案' })).toBeVisible();
+    });
+
+    expect(
+      within(screen.getByLabelText('消息列表')).getByText('这是第一条会话的回复。')
+    ).toBeVisible();
   });
 });
