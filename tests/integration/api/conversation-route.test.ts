@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockFindUnique = vi.fn();
+const mockGetSessionUserFromRequest = vi.fn();
+
+vi.mock('@/lib/auth/current-user', () => ({
+  getSessionUserFromRequest: (...args: unknown[]) => mockGetSessionUserFromRequest(...args)
+}));
 
 vi.mock('@/lib/db', () => ({
   prisma: {
@@ -15,10 +20,31 @@ import { GET } from '@/app/api/conversations/[id]/route';
 describe('/api/conversations/[id]', () => {
   beforeEach(() => {
     mockFindUnique.mockReset();
+    mockGetSessionUserFromRequest.mockReset();
+    mockGetSessionUserFromRequest.mockResolvedValue({
+      id: 'user-1',
+      email: 'user-1@example.com'
+    });
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('returns 401 when the request has no active session', async () => {
+    mockGetSessionUserFromRequest.mockResolvedValue(null);
+
+    const response = await GET(new Request('http://localhost/api/conversations/conversation-1'), {
+      params: Promise.resolve({
+        id: 'conversation-1'
+      })
+    });
+
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toEqual({
+      error: 'UNAUTHORIZED'
+    });
+    expect(mockFindUnique).not.toHaveBeenCalled();
   });
 
   it('returns 200 when the conversation exists', async () => {
@@ -47,6 +73,31 @@ describe('/api/conversations/[id]', () => {
         id: 'conversation-1'
       })
     );
+  });
+
+  it('returns 404 when the conversation belongs to another user', async () => {
+    mockFindUnique.mockResolvedValue({
+      id: 'conversation-1',
+      userId: 'user-2',
+      title: '他人的会话',
+      modelId: 'deepseek:deepseek-chat',
+      model: {
+        id: 'deepseek:deepseek-chat'
+      },
+      sourceConversation: null,
+      messages: []
+    });
+
+    const response = await GET(new Request('http://localhost/api/conversations/conversation-1'), {
+      params: Promise.resolve({
+        id: 'conversation-1'
+      })
+    });
+
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toEqual({
+      error: 'NOT_FOUND'
+    });
   });
 
   it('returns 500 when the database lookup throws', async () => {

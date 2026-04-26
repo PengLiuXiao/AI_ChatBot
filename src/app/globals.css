@@ -1,15 +1,23 @@
 :root {
-  color-scheme: dark;
-  --background: #07111f;
-  --panel: rgba(8, 14, 28, 0.86);
-  --panel-strong: rgba(10, 17, 34, 0.96);
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --text-primary: #f3f7ff;
-  --text-secondary: #b9c6da;
-  --text-muted: #7d8ca7;
-  --text-subtle: #93a5c2;
-  --accent: #68d8ff;
-  --accent-strong: #2f92ff;
+  color-scheme: light;
+  --background: #edf4ff;
+  --background-strong: #f8fbff;
+  --surface: rgba(255, 255, 255, 0.92);
+  --surface-strong: #ffffff;
+  --surface-muted: #f4f8ff;
+  --border-subtle: rgba(148, 163, 184, 0.24);
+  --border-strong: rgba(37, 99, 235, 0.16);
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --accent: #2563eb;
+  --accent-strong: #1d4ed8;
+  --accent-soft: rgba(37, 99, 235, 0.1);
+  --shadow-soft: 0 24px 60px rgba(37, 99, 235, 0.08);
+  --shadow-card: 0 18px 40px rgba(15, 23, 42, 0.08);
+  --radius-xl: 32px;
+  --radius-lg: 24px;
+  --radius-md: 18px;
 }
 
 * {
@@ -22,7 +30,10 @@ html {
 
 body {
   margin: 0;
-  background: var(--background);
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at top, rgba(59, 130, 246, 0.12), transparent 34rem),
+    linear-gradient(180deg, #f8fbff 0%, #edf4ff 48%, #f8fbff 100%);
   color: var(--text-primary);
   font-family:
     "IBM Plex Sans",
@@ -41,10 +52,18 @@ a {
   text-decoration: none;
 }
 
+button {
+  cursor: pointer;
+}
+
 p,
 h1,
 h2,
 h3,
 span {
   margin: 0;
+}
+
+main {
+  min-height: 100vh;
 }

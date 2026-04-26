@@ -2,6 +2,7 @@ import path from 'node:path';
 
 import { PrismaClient } from '@prisma/client';
 
+const WORKSPACE_ROOT = process.cwd();
 const PRISMA_SCHEMA_DIR = path.resolve(process.cwd(), 'prisma');
 
 function isAbsoluteFilesystemPath(filePath: string) {
@@ -33,6 +34,14 @@ export function normalizeSqliteDatabaseUrl(databaseUrl: string) {
 
   if (!filePath || isAbsoluteFilesystemPath(filePath)) {
     return databaseUrl;
+  }
+
+  if (filePath.startsWith('./prisma/') || filePath.startsWith('prisma/')) {
+    const normalizedProjectRelativePath = filePath.startsWith('./')
+      ? filePath.slice(2)
+      : filePath;
+
+    return `file:${path.resolve(WORKSPACE_ROOT, normalizedProjectRelativePath)}${search}`;
   }
 
   return `file:${path.resolve(PRISMA_SCHEMA_DIR, filePath)}${search}`;

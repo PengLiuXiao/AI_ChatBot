@@ -15,6 +15,7 @@ let prisma: PrismaClient;
 let registerRoute: typeof import('@/app/api/auth/register/route');
 let loginRoute: typeof import('@/app/api/auth/login/route');
 let logoutRoute: typeof import('@/app/api/auth/logout/route');
+let sessionRoute: typeof import('@/app/api/auth/session/route');
 
 beforeAll(async () => {
   process.env.DATABASE_URL = databaseUrl;
@@ -51,10 +52,11 @@ beforeAll(async () => {
     );
   `);
 
-  [registerRoute, loginRoute, logoutRoute] = await Promise.all([
+  [registerRoute, loginRoute, logoutRoute, sessionRoute] = await Promise.all([
     import('@/app/api/auth/register/route'),
     import('@/app/api/auth/login/route'),
-    import('@/app/api/auth/logout/route')
+    import('@/app/api/auth/logout/route'),
+    import('@/app/api/auth/session/route')
   ]);
 });
 
@@ -172,5 +174,48 @@ describe('auth routes', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('set-cookie') ?? '').toContain(SESSION_COOKIE_NAME);
     expect(await prisma.session.findUnique({ where: { token: session.token } })).toBeNull();
+  });
+
+  it('returns the current session user when the cookie is valid', async () => {
+    const user = await prisma.user.create({
+      data: {
+        email: 'session@example.com',
+        passwordHash: 'salt:hash'
+      }
+    });
+
+    const session = await prisma.session.create({
+      data: {
+        userId: user.id,
+        token: 'valid-session-token'
+      }
+    });
+
+    const response = await sessionRoute.GET(
+      new Request('http://localhost/api/auth/session', {
+        headers: {
+          cookie: `${SESSION_COOKIE_NAME}=${encodeURIComponent(session.token)}`
+        }
+      })
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      user: {
+        id: user.id,
+        email: user.email
+      }
+    });
+  });
+
+  it('returns 401 when no session cookie is present', async () => {
+    const response = await sessionRoute.GET(
+      new Request('http://localhost/api/auth/session')
+    );
+
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toEqual({
+      error: 'UNAUTHORIZED'
+    });
   });
 });

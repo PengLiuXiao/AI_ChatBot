@@ -4,6 +4,11 @@ const mockFindConversation = vi.fn();
 const mockSendMessage = vi.fn();
 const mockFindModelById = vi.fn();
 const mockIsModelConfigured = vi.fn();
+const mockGetSessionUserFromRequest = vi.fn();
+
+vi.mock('@/lib/auth/current-user', () => ({
+  getSessionUserFromRequest: (...args: unknown[]) => mockGetSessionUserFromRequest(...args)
+}));
 
 vi.mock('@/lib/db', () => ({
   prisma: {
@@ -29,6 +34,7 @@ beforeEach(() => {
   mockSendMessage.mockReset();
   mockFindModelById.mockReset();
   mockIsModelConfigured.mockReset();
+  mockGetSessionUserFromRequest.mockReset();
 
   mockFindConversation.mockResolvedValue({
     id: 'conversation-1',
@@ -48,6 +54,10 @@ beforeEach(() => {
     providerId: 'openai'
   });
   mockIsModelConfigured.mockReturnValue(true);
+  mockGetSessionUserFromRequest.mockResolvedValue({
+    id: 'user-1',
+    email: 'user-1@example.com'
+  });
 });
 
 describe('message route error handling', () => {

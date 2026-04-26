@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockFindMany = vi.fn();
+const mockGetSessionUserFromRequest = vi.fn();
+
+vi.mock('@/lib/auth/current-user', () => ({
+  getSessionUserFromRequest: (...args: unknown[]) => mockGetSessionUserFromRequest(...args)
+}));
 
 vi.mock('@/lib/db', () => ({
   prisma: {
@@ -15,10 +20,27 @@ import { GET } from '@/app/api/conversations/route';
 describe('/api/conversations', () => {
   beforeEach(() => {
     mockFindMany.mockReset();
+    mockGetSessionUserFromRequest.mockReset();
+    mockGetSessionUserFromRequest.mockResolvedValue({
+      id: 'user-1',
+      email: 'user-1@example.com'
+    });
   });
 
   afterEach(() => {
     vi.unstubAllEnvs();
+  });
+
+  it('returns 401 when the request has no active session', async () => {
+    mockGetSessionUserFromRequest.mockResolvedValue(null);
+
+    const response = await GET(new Request('http://localhost/api/conversations'));
+
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toEqual({
+      error: 'UNAUTHORIZED'
+    });
+    expect(mockFindMany).not.toHaveBeenCalled();
   });
 
   it('returns only conversations whose model is available in the current env', async () => {
@@ -44,6 +66,14 @@ describe('/api/conversations', () => {
     const response = await GET(new Request('http://localhost/api/conversations'));
 
     expect(response.status).toBe(200);
+    expect(mockFindMany).toHaveBeenCalledWith({
+      where: {
+        userId: 'user-1'
+      },
+      orderBy: {
+        updatedAt: 'desc'
+      }
+    });
     await expect(response.json()).resolves.toEqual([
       expect.objectContaining({
         id: 'deepseek-conversation',

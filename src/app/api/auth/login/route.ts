@@ -73,6 +73,8 @@ export async function POST(request: Request) {
 
     return response;
   } catch (error) {
+    console.error('[api/auth/login] failed to log in', error);
+
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
       return NextResponse.json({ error: 'INTERNAL_SERVER_ERROR' }, { status: 500 });
     }

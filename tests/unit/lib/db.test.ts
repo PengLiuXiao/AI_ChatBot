@@ -6,10 +6,11 @@ import { buildPrismaClientOptions, normalizeSqliteDatabaseUrl } from '@/lib/db';
 
 describe('normalizeSqliteDatabaseUrl', () => {
   const prismaDir = path.resolve(process.cwd(), 'prisma');
+  const workspaceRoot = process.cwd();
 
-  it('resolves file:./prisma/dev.db relative to the prisma schema directory', () => {
+  it('keeps the legacy file:./prisma/dev.db path pointing at the root prisma folder', () => {
     expect(normalizeSqliteDatabaseUrl('file:./prisma/dev.db')).toBe(
-      `file:${path.join(prismaDir, 'prisma/dev.db')}`
+      `file:${path.join(workspaceRoot, 'prisma/dev.db')}`
     );
   });
 
@@ -42,7 +43,7 @@ describe('normalizeSqliteDatabaseUrl', () => {
     expect(buildPrismaClientOptions('file:./prisma/dev.db')).toEqual({
       datasources: {
         db: {
-          url: `file:${path.join(prismaDir, 'prisma/dev.db')}`
+          url: `file:${path.join(workspaceRoot, 'prisma/dev.db')}`
         }
       }
     });

@@ -1,0 +1,254 @@
+// @vitest-environment jsdom
+
+import '@testing-library/jest-dom/vitest';
+import React from 'react';
+
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const pushMock = vi.fn();
+const replaceMock = vi.fn();
+const refreshMock = vi.fn();
+const routerMock = {
+  push: pushMock,
+  replace: replaceMock,
+  refresh: refreshMock
+};
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => routerMock
+}));
+
+import { WorkspaceShell } from '@/components/workspace/workspace-shell';
+
+const fetchMock = vi.fn();
+
+const models = [
+  {
+    id: 'openai:gpt-4.1',
+    providerId: 'openai',
+    providerName: 'OpenAI',
+    modelKey: 'gpt-4.1',
+    displayName: 'GPT-4.1',
+    shortName: 'GPT-4.1',
+    description: '适合稳定迭代与多轮对比。',
+    defaultParameters: {
+      systemPrompt: 'openai system prompt',
+      temperature: 0.7,
+      topP: 1,
+      maxTokens: 2048
+    }
+  },
+  {
+    id: 'anthropic:claude-sonnet',
+    providerId: 'anthropic',
+    providerName: 'Anthropic',
+    modelKey: 'claude-sonnet',
+    displayName: 'Claude Sonnet',
+    shortName: 'Claude',
+    description: '适合长文和风格打磨。',
+    defaultParameters: {
+      systemPrompt: 'anthropic system prompt',
+      temperature: 0.5,
+      topP: 0.9,
+      maxTokens: 2048
+    }
+  }
+];
+
+const conversations = [
+  {
+    id: 'root-conversation',
+    title: '架构探索',
+    modelId: 'openai:gpt-4.1',
+    sourceConversationId: null,
+    updatedAt: '2026-04-23T12:00:00.000Z'
+  },
+  {
+    id: 'branch-conversation',
+    title: '架构探索 · Claude',
+    modelId: 'anthropic:claude-sonnet',
+    sourceConversationId: 'root-conversation',
+    updatedAt: '2026-04-23T12:01:00.000Z'
+  }
+];
+
+const conversationDetails = {
+  'root-conversation': {
+    id: 'root-conversation',
+    title: '架构探索',
+    userId: 'user-1',
+    modelId: 'openai:gpt-4.1',
+    sourceConversationId: null,
+    model: models[0],
+    sourceConversation: null,
+    messages: [
+      {
+        id: 'root-user',
+        role: 'user',
+        content: '先看一下当前工作区结构。'
+      },
+      {
+        id: 'root-assistant',
+        role: 'assistant',
+        content: '这是根会话。'
+      }
+    ]
+  },
+  'branch-conversation': {
+    id: 'branch-conversation',
+    title: '架构探索 · Claude',
+    userId: 'user-1',
+    modelId: 'anthropic:claude-sonnet',
+    sourceConversationId: 'root-conversation',
+    model: models[1],
+    sourceConversation: {
+      id: 'root-conversation',
+      title: '架构探索'
+    },
+    messages: [
+      {
+        id: 'branch-user',
+        role: 'user',
+        content: '继续对比 Claude 的回答。'
+      },
+      {
+        id: 'branch-assistant',
+        role: 'assistant',
+        content: '这是分支会话。'
+      }
+    ]
+  }
+} as const;
+
+function jsonResponse(body: unknown, status = 200) {
+  return Promise.resolve(
+    new Response(JSON.stringify(body), {
+      status,
+      headers: {
+        'content-type': 'application/json'
+      }
+    })
+  );
+}
+
+describe('WorkspaceShell', () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+    pushMock.mockReset();
+    replaceMock.mockReset();
+    refreshMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+
+      if (url === '/api/models' && method === 'GET') {
+        return jsonResponse(models);
+      }
+
+      if (url === '/api/conversations' && method === 'GET') {
+        return jsonResponse(conversations);
+      }
+
+      if (url === '/api/conversations/root-conversation' && method === 'GET') {
+        return jsonResponse(conversationDetails['root-conversation']);
+      }
+
+      if (url === '/api/conversations/branch-conversation' && method === 'GET') {
+        return jsonResponse(conversationDetails['branch-conversation']);
+      }
+
+      if (url === '/api/conversations/root-conversation/messages' && method === 'POST') {
+        return jsonResponse({
+          userMessage: {
+            id: 'new-user-message',
+            role: 'user',
+            content: '请帮我继续总结。'
+          },
+          assistantMessage: {
+            id: 'new-assistant-message',
+            role: 'assistant',
+            content: '这是新的助手回复。'
+          }
+        }, 201);
+      }
+
+      return Promise.reject(new Error(`Unhandled fetch: ${method} ${url}`));
+    });
+  });
+
+  it('loads root and branch conversations and marks branch depth in the history list', async () => {
+    render(
+      <WorkspaceShell
+        currentUser={{
+          id: 'user-1',
+          email: 'alice@example.com'
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '查看会话 架构探索' })).toBeVisible();
+    });
+
+    expect(screen.getByRole('button', { name: '查看会话 架构探索 · Claude' })).toHaveAttribute(
+      'data-depth',
+      '1'
+    );
+  });
+
+  it('opens and closes the full parameter panel from the top bar button', async () => {
+    render(
+      <WorkspaceShell
+        currentUser={{
+          id: 'user-1',
+          email: 'alice@example.com'
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '参数' })).toBeVisible();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '参数' }));
+    expect(screen.getByRole('complementary', { name: '参数设置' })).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: '关闭参数面板' }));
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('complementary', { name: '参数设置' })
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it('sends a message and appends the assistant response', async () => {
+    render(
+      <WorkspaceShell
+        currentUser={{
+          id: 'user-1',
+          email: 'alice@example.com'
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('消息输入框')).toBeVisible();
+    });
+
+    fireEvent.change(screen.getByLabelText('消息输入框'), {
+      target: {
+        value: '请帮我继续总结。'
+      }
+    });
+    fireEvent.click(screen.getByRole('button', { name: '发送消息' }));
+
+    await waitFor(() => {
+      expect(
+        within(screen.getByLabelText('消息列表')).getByText('这是新的助手回复。')
+      ).toBeVisible();
+    });
+  });
+});

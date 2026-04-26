@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 
+import { getSessionUserFromRequest } from '@/lib/auth/current-user';
 import { prisma } from '@/lib/db';
 
 type RouteContext = {
@@ -10,8 +11,13 @@ type RouteContext = {
 
 export async function GET(request: Request, { params }: RouteContext) {
   try {
+    const user = await getSessionUserFromRequest(request);
+
+    if (!user) {
+      return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 });
+    }
+
     const { id } = await params;
-    const userId = new URL(request.url).searchParams.get('userId')?.trim();
 
     const conversation = await prisma.conversation.findUnique({
       where: {
@@ -32,7 +38,7 @@ export async function GET(request: Request, { params }: RouteContext) {
       return NextResponse.json({ error: 'NOT_FOUND' }, { status: 404 });
     }
 
-    if (userId && conversation.userId !== userId) {
+    if (conversation.userId !== user.id) {
       return NextResponse.json({ error: 'NOT_FOUND' }, { status: 404 });
     }
 

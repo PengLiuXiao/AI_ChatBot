@@ -1,0 +1,112 @@
+<div class="section">
+  <div class="label">UI Refactor Scope</div>
+  <h2>先锁定这次前端大重构的页面范围</h2>
+  <p class="subtitle">登录页和工作台将遵循你给的参考图。这里主要帮助我们确定，除了这两个核心页面之外，这次重构还要不要把外围流程一起重做。</p>
+</div>
+
+<div class="section">
+  <div class="mockup">
+    <div class="mockup-header">固定基调：你已指定的两个核心页面</div>
+    <div class="mockup-body" style="display:grid;grid-template-columns:1fr 1fr;gap:18px;">
+      <div style="border:1px solid #dbe5f3;border-radius:20px;padding:20px;background:linear-gradient(180deg,#f8fbff,#ffffff);min-height:220px;">
+        <div style="font-size:12px;color:#6b7a90;letter-spacing:.12em;text-transform:uppercase;margin-bottom:14px;">Auth</div>
+        <div style="display:grid;place-items:center;height:100%;">
+          <div style="width:78%;background:white;border-radius:28px;box-shadow:0 20px 50px rgba(53,86,170,.12);padding:22px;">
+            <div style="display:grid;place-items:center;gap:8px;margin-bottom:18px;">
+              <div style="width:52px;height:52px;border-radius:16px;background:#2563eb;"></div>
+              <div style="font-size:20px;font-weight:700;">Axis Chat 风格登录卡片</div>
+            </div>
+            <div class="mock-input" style="margin-bottom:12px;">邮箱输入</div>
+            <div class="mock-input" style="margin-bottom:18px;">密码输入</div>
+            <button class="mock-button" style="width:100%;">主按钮</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="border:1px solid #dbe5f3;border-radius:20px;padding:20px;background:linear-gradient(180deg,#f8fbff,#ffffff);min-height:220px;">
+        <div style="font-size:12px;color:#6b7a90;letter-spacing:.12em;text-transform:uppercase;margin-bottom:14px;">Workspace</div>
+        <div style="display:grid;grid-template-columns:220px 1fr 300px;gap:12px;height:100%;">
+          <div style="background:#f6f9ff;border-radius:18px;padding:14px;">历史记录</div>
+          <div style="background:white;border:1px solid #e2e8f0;border-radius:18px;padding:14px;">
+            <div style="height:48px;width:55%;background:#eef4ff;border-radius:999px;margin-bottom:18px;"></div>
+            <div style="height:110px;width:72%;background:#2563eb;border-radius:28px;margin-left:auto;"></div>
+          </div>
+          <div style="background:white;border:1px solid #e2e8f0;border-radius:18px;padding:14px;">参数面板</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>这次重构的页面范围，推荐选哪一种？</h3>
+  <div class="cards">
+    <div class="card" data-choice="a" onclick="toggleSelect(this)">
+      <div class="card-image" style="padding:18px;background:linear-gradient(180deg,#f8fbff,#eef4ff);">
+        <div style="display:grid;gap:10px;">
+          <div style="height:18px;width:44%;background:#2563eb22;border-radius:999px;"></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div style="height:88px;background:white;border:1px solid #dce6f5;border-radius:16px;"></div>
+            <div style="height:88px;background:white;border:1px solid #dce6f5;border-radius:16px;"></div>
+          </div>
+        </div>
+      </div>
+      <div class="card-body">
+        <h3>A. 只重做登录页 + 工作台</h3>
+        <p>最快落地。外围保持极简，先把核心聊天体验彻底重构。</p>
+      </div>
+    </div>
+
+    <div class="card" data-choice="b" onclick="toggleSelect(this)">
+      <div class="card-image" style="padding:18px;background:linear-gradient(180deg,#f8fbff,#eef4ff);">
+        <div style="display:grid;gap:10px;">
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
+            <div style="height:68px;background:white;border:1px solid #dce6f5;border-radius:16px;"></div>
+            <div style="height:68px;background:white;border:1px solid #dce6f5;border-radius:16px;"></div>
+            <div style="height:68px;background:white;border:1px solid #dce6f5;border-radius:16px;"></div>
+          </div>
+          <div style="height:92px;background:white;border:1px solid #dce6f5;border-radius:16px;"></div>
+        </div>
+      </div>
+      <div class="card-body">
+        <h3>B. 重做完整 v1 产品壳层</h3>
+        <p>推荐。包含登录、注册、工作台、历史记录视图、空状态、错误状态、个人菜单/退出。</p>
+      </div>
+    </div>
+
+    <div class="card" data-choice="c" onclick="toggleSelect(this)">
+      <div class="card-image" style="padding:18px;background:linear-gradient(180deg,#f8fbff,#eef4ff);">
+        <div style="display:grid;gap:10px;">
+          <div style="height:60px;background:white;border:1px solid #dce6f5;border-radius:16px;"></div>
+          <div style="display:grid;grid-template-columns:1.1fr .9fr;gap:10px;">
+            <div style="height:98px;background:white;border:1px solid #dce6f5;border-radius:16px;"></div>
+            <div style="height:98px;background:white;border:1px solid #dce6f5;border-radius:16px;"></div>
+          </div>
+        </div>
+      </div>
+      <div class="card-body">
+        <h3>C. 连产品定位一起改</h3>
+        <p>不仅换 UI，还会重做信息架构和工作流，比如首页、模板、知识库、团队空间等新模块。</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="pros-cons">
+    <div class="pros">
+      <h4>我当前建议</h4>
+      <ul>
+        <li>优先选 B，既能把视觉和交互统一起来，也不会把后端能力范围拉爆。</li>
+        <li>现有 API 已支持登录/注册/工作台主链路，做 B 能最大化复用已有后端。</li>
+      </ul>
+    </div>
+    <div class="cons">
+      <h4>暂不建议直接选 C 的原因</h4>
+      <ul>
+        <li>会把“前端重构”升级成“产品重定义”，方案收敛和实现周期都会显著变长。</li>
+        <li>当前仓库没有首页、模板、团队等对应后端能力，容易把项目拆散。</li>
+      </ul>
+    </div>
+  </div>
+</div>

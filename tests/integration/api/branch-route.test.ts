@@ -2,9 +2,15 @@ import { execSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PrismaClient } from '@prisma/client';
+
+const mockGetSessionUserFromRequest = vi.fn();
+
+vi.mock('@/lib/auth/current-user', () => ({
+  getSessionUserFromRequest: (...args: unknown[]) => mockGetSessionUserFromRequest(...args)
+}));
 
 const dbPath = join(tmpdir(), `ai-chatbot-branch-route-${process.pid}.db`);
 const databaseUrl = `file:${dbPath}`;
@@ -135,6 +141,14 @@ afterAll(async () => {
   rmSync(dbPath, { force: true });
 });
 
+beforeEach(() => {
+  mockGetSessionUserFromRequest.mockReset();
+  mockGetSessionUserFromRequest.mockResolvedValue({
+    id: 'user-1',
+    email: 'user-1@example.com'
+  });
+});
+
 afterEach(() => {
   vi.unstubAllEnvs();
 });
@@ -146,6 +160,10 @@ describe('/api/conversations/[id]/branch', () => {
         email: 'branch-route-unconfigured@test.com',
         passwordHash: 'hashed-password'
       }
+    });
+    mockGetSessionUserFromRequest.mockResolvedValue({
+      id: user.id,
+      email: user.email
     });
 
     const rootModel = await seedModelInfo(
@@ -210,6 +228,10 @@ describe('/api/conversations/[id]/branch', () => {
         email: 'branch-route@test.com',
         passwordHash: 'hashed-password'
       }
+    });
+    mockGetSessionUserFromRequest.mockResolvedValue({
+      id: user.id,
+      email: user.email
     });
 
     const rootModel = await seedModelInfo(
@@ -321,6 +343,10 @@ describe('/api/conversations/[id]/branch', () => {
         email: 'branch-route-hydrate@test.com',
         passwordHash: 'hashed-password'
       }
+    });
+    mockGetSessionUserFromRequest.mockResolvedValue({
+      id: user.id,
+      email: user.email
     });
 
     const rootModel = await seedModelInfo(

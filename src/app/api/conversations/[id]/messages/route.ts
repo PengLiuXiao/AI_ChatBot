@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
+import { getSessionUserFromRequest } from '@/lib/auth/current-user';
 import { prisma } from '@/lib/db';
 import { mergeParameters, type ParameterSnapshot } from '@/lib/parameters';
 import { sendMessage } from '@/domain/message/send-message-service';
@@ -43,6 +44,12 @@ function mapGatewayErrorCode(error: unknown): 'MODEL_TIMEOUT' | 'MODEL_UNAVAILAB
 
 export async function POST(request: Request, { params }: RouteContext) {
   try {
+    const user = await getSessionUserFromRequest(request);
+
+    if (!user) {
+      return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 });
+    }
+
     const { id } = await params;
     const body = await request.json();
     const parsed = messageSchema.safeParse(body);
@@ -61,6 +68,10 @@ export async function POST(request: Request, { params }: RouteContext) {
     });
 
     if (!conversation || !conversation.model) {
+      return NextResponse.json({ error: 'NOT_FOUND' }, { status: 404 });
+    }
+
+    if (conversation.userId !== user.id) {
       return NextResponse.json({ error: 'NOT_FOUND' }, { status: 404 });
     }
 
