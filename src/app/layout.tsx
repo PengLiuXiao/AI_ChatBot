@@ -3,8 +3,8 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'AI ChatBot | 分支工作区',
-  description: '一个用于比较模型、分支与提示词调优状态的分支优先工作台。'
+  title: '大模型体验平台',
+  description: '面向模型对比、分支实验与参数调优的中文智能对话工作台。'
 };
 
 export default function RootLayout({

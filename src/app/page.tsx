@@ -1,5 +1,9 @@
 import { redirect } from 'next/navigation';
 
-export default function HomePage() {
-  redirect('/workspace');
+import { getSessionUserFromCookies } from '@/lib/auth/current-user';
+
+export default async function HomePage() {
+  const user = await getSessionUserFromCookies();
+
+  redirect(user ? '/workspace' : '/login');
 }

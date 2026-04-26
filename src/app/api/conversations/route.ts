@@ -1,26 +1,28 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
+import { getSessionUserFromRequest } from '@/lib/auth/current-user';
 import { prisma } from '@/lib/db';
 import { findModelById, isModelConfigured } from '@/modules/model/catalog';
 import { findOrCreateModelInfo } from '@/modules/model/model-info';
 
 const createConversationSchema = z.object({
   title: z.string().trim().min(1),
-  modelId: z.string().trim().min(1),
-  userId: z.string().trim().min(1)
+  modelId: z.string().trim().min(1)
 });
 
 export async function GET(request: Request) {
   try {
-    const userId = new URL(request.url).searchParams.get('userId')?.trim();
+    const user = await getSessionUserFromRequest(request);
+
+    if (!user) {
+      return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 });
+    }
 
     const conversations = await prisma.conversation.findMany({
-      where: userId
-        ? {
-            userId
-          }
-        : undefined,
+      where: {
+        userId: user.id
+      },
       orderBy: {
         updatedAt: 'desc'
       }
@@ -41,6 +43,12 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const sessionUser = await getSessionUserFromRequest(request);
+
+    if (!sessionUser) {
+      return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 });
+    }
+
     const body = await request.json();
     const parsed = createConversationSchema.safeParse(body);
 
@@ -51,7 +59,7 @@ export async function POST(request: Request) {
     const [user, model] = await Promise.all([
       prisma.user.findUnique({
         where: {
-          id: parsed.data.userId
+          id: sessionUser.id
         }
       }),
       findOrCreateModelInfo(prisma, parsed.data.modelId)
@@ -62,12 +70,12 @@ export async function POST(request: Request) {
     }
 
     const conversation = await prisma.conversation.create({
-      data: {
-        title: parsed.data.title,
-        modelId: parsed.data.modelId,
-        userId: parsed.data.userId
-      }
-    });
+        data: {
+          title: parsed.data.title,
+          modelId: parsed.data.modelId,
+          userId: sessionUser.id
+        }
+      });
 
     return NextResponse.json(conversation, { status: 201 });
   } catch {

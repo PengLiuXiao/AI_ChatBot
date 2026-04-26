@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
+import { getSessionUserFromRequest } from '@/lib/auth/current-user';
 import { prisma } from '@/lib/db';
 import { branchConversation } from '@/domain/conversation/branch-service';
 import { findModelById, isModelConfigured } from '@/modules/model/catalog';
@@ -21,6 +22,12 @@ type RouteContext = {
 
 export async function POST(request: Request, { params }: RouteContext) {
   try {
+    const user = await getSessionUserFromRequest(request);
+
+    if (!user) {
+      return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 });
+    }
+
     const { id } = await params;
     const body = await request.json();
     const parsed = branchSchema.safeParse(body);
@@ -54,6 +61,10 @@ export async function POST(request: Request, { params }: RouteContext) {
     const newModel = await findOrCreateModelInfo(prisma, parsed.data.newModelId);
 
     if (!sourceConversation || !newModel) {
+      return NextResponse.json({ error: 'NOT_FOUND' }, { status: 404 });
+    }
+
+    if (sourceConversation.userId !== user.id) {
       return NextResponse.json({ error: 'NOT_FOUND' }, { status: 404 });
     }
 
