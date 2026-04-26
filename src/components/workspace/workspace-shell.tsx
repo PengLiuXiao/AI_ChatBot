@@ -27,12 +27,35 @@ type WorkspaceShellProps = {
   currentUser: SessionUser;
 };
 
+function buildBranchTrail(
+  branch: WorkspaceBranch | null,
+  branchMap: Map<string, WorkspaceBranch>
+) {
+  if (!branch) {
+    return [];
+  }
+
+  const trail: WorkspaceBranch[] = [];
+  let currentBranch: WorkspaceBranch | null = branch;
+
+  while (currentBranch) {
+    trail.unshift(currentBranch);
+    currentBranch = currentBranch.parentId
+      ? (branchMap.get(currentBranch.parentId) ?? null)
+      : null;
+  }
+
+  return trail;
+}
+
 export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
   const router = useRouter();
   const [models, setModels] = useState<WorkspaceModel[]>([]);
   const [branches, setBranches] = useState<WorkspaceBranch[]>([]);
   const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
   const [composerValue, setComposerValue] = useState('');
+  const [draftModelId, setDraftModelId] = useState<string | null>(null);
+  const [draftParameters, setDraftParameters] = useState<WorkspaceParameters | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
   const [isPanelOpen, setIsPanelOpen] = useState(false);
@@ -40,6 +63,7 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
   const [viewportWidth, setViewportWidth] = useState<number>(1600);
   const refreshRequestIdRef = useRef(0);
   const selectedBranchIdRef = useRef<string | null>(null);
+  const composerBranchIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     selectedBranchIdRef.current = selectedBranchId;
@@ -57,8 +81,36 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
   }, []);
 
   useEffect(() => {
-    setComposerValue('');
+    if (
+      composerBranchIdRef.current &&
+      composerBranchIdRef.current !== selectedBranchId
+    ) {
+      setComposerValue('');
+    }
+
+    composerBranchIdRef.current = selectedBranchId;
   }, [selectedBranchId]);
+
+  useEffect(() => {
+    if (selectedBranchId || models.length === 0) {
+      return;
+    }
+
+    const matchedModel =
+      models.find((model) => model.id === draftModelId) ?? models[0];
+
+    if (!matchedModel) {
+      return;
+    }
+
+    if (draftModelId !== matchedModel.id) {
+      setDraftModelId(matchedModel.id);
+    }
+
+    if (!draftParameters) {
+      setDraftParameters({ ...matchedModel.defaultParameters });
+    }
+  }, [draftModelId, draftParameters, models, selectedBranchId]);
 
   useEffect(() => {
     async function refreshWorkspace(preferredSelectedBranchId = selectedBranchIdRef.current) {
@@ -78,6 +130,10 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
           setModels(nextState.models);
           setBranches(nextState.branches);
           setSelectedBranchId(nextState.selectedBranchId);
+          if (nextState.selectedBranchId) {
+            setDraftModelId(null);
+            setDraftParameters(null);
+          }
           setErrorMessage(null);
         });
       } catch (error) {
@@ -113,6 +169,33 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
 
   const selectedBranch =
     branches.find((branch) => branch.id === selectedBranchId) ?? null;
+  const draftModel = models.find((model) => model.id === draftModelId) ?? models[0] ?? null;
+  const effectiveDraftParameters =
+    draftParameters ?? (draftModel ? { ...draftModel.defaultParameters } : null);
+  const draftBranch =
+    draftModel && effectiveDraftParameters
+      ? {
+          id: '__draft__',
+          title: '第一条对话',
+          summary: '先选模型、写下你的问题，然后开始第一条实验对话。',
+          parentId: null,
+          modelId: draftModel.id,
+          modelProviderName: draftModel.providerName,
+          modelDisplayName: draftModel.displayName,
+          messages: [],
+          parameters: effectiveDraftParameters,
+          updatedAt: new Date(0).toISOString()
+        }
+      : null;
+  const activePanelBranch = selectedBranch ?? draftBranch;
+  const branchMap = useMemo(
+    () => new Map(branches.map((branch) => [branch.id, branch])),
+    [branches]
+  );
+  const selectedBranchTrail = useMemo(
+    () => buildBranchTrail(selectedBranch, branchMap),
+    [branchMap, selectedBranch]
+  );
   const isDesktop = viewportWidth > 1100;
   const orderedBranches = useMemo(
     () =>
@@ -125,6 +208,7 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
 
   function handleParametersChange(nextParameters: WorkspaceParameters) {
     if (!selectedBranchId) {
+      setDraftParameters(nextParameters);
       return;
     }
 
@@ -141,7 +225,19 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
   }
 
   async function handleSelectModel(modelId: string) {
-    if (!selectedBranch || selectedBranch.modelId === modelId) {
+    if (!selectedBranch) {
+      const model = models.find((item) => item.id === modelId);
+
+      if (!model) {
+        return;
+      }
+
+      setDraftModelId(model.id);
+      setDraftParameters({ ...model.defaultParameters });
+      return;
+    }
+
+    if (selectedBranch.modelId === modelId) {
       return;
     }
 
@@ -201,7 +297,7 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
   }
 
   async function handleSendMessage() {
-    if (!selectedBranch || composerValue.trim().length === 0) {
+    if (composerValue.trim().length === 0) {
       return;
     }
 
@@ -209,45 +305,106 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
       setIsSending(true);
       setErrorMessage(null);
 
+      const trimmedContent = composerValue.trim();
+      let activeConversationId = selectedBranch?.id ?? null;
+      let nextSelectedBranch = selectedBranch;
+
+      if (!activeConversationId) {
+        if (!draftModel || !effectiveDraftParameters) {
+          setErrorMessage('当前没有可用模型，请先完成模型配置。');
+          return;
+        }
+
+        const createdConversation = await fetchJson<{
+          id: string;
+          title: string;
+          modelId: string;
+          sourceConversationId: string | null;
+          updatedAt: string;
+        }>('/api/conversations', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json'
+          },
+          body: JSON.stringify({
+            title: trimmedContent.slice(0, 24) || '第一条对话',
+            modelId: draftModel.id
+          })
+        });
+
+        activeConversationId = createdConversation.id;
+        nextSelectedBranch = {
+          id: createdConversation.id,
+          title: createdConversation.title,
+          summary: draftBranch?.summary ?? '第一条实验对话',
+          parentId: createdConversation.sourceConversationId,
+          modelId: createdConversation.modelId,
+          modelProviderName: draftModel.providerName,
+          modelDisplayName: draftModel.displayName,
+          messages: [],
+          parameters: effectiveDraftParameters,
+          updatedAt: createdConversation.updatedAt
+        };
+      }
+
       const response = await fetchJson<MessageRouteResponse>(
-        `/api/conversations/${selectedBranch.id}/messages`,
+        `/api/conversations/${activeConversationId}/messages`,
         {
           method: 'POST',
           headers: {
             'content-type': 'application/json'
           },
           body: JSON.stringify({
-            content: composerValue.trim(),
-            parameters: selectedBranch.parameters
+            content: trimmedContent,
+            parameters: nextSelectedBranch?.parameters ?? effectiveDraftParameters ?? undefined
           })
         }
       );
 
-      setBranches((currentBranches) =>
-        currentBranches.map((branch) => {
-          if (branch.id !== selectedBranch.id) {
-            return branch;
-          }
+      const nextTimestamp = new Date().toISOString();
 
-          const nextMessages = [
-            ...branch.messages,
-            response.userMessage,
-            response.assistantMessage
-          ];
+      if (selectedBranch) {
+        setBranches((currentBranches) =>
+          currentBranches.map((branch) => {
+            if (branch.id !== selectedBranch.id) {
+              return branch;
+            }
 
-          return {
-            ...branch,
-            messages: nextMessages,
-            summary: response.assistantMessage.content.slice(0, 72),
-            updatedAt: new Date().toISOString()
-          };
-        })
-      );
+            const nextMessages = [
+              ...branch.messages,
+              response.userMessage,
+              response.assistantMessage
+            ];
+
+            return {
+              ...branch,
+              messages: nextMessages,
+              summary: response.assistantMessage.content.slice(0, 72),
+              updatedAt: nextTimestamp
+            };
+          })
+        );
+      } else if (nextSelectedBranch) {
+        const createdBranch: WorkspaceBranch = {
+          ...nextSelectedBranch,
+          messages: [response.userMessage, response.assistantMessage],
+          summary: response.assistantMessage.content.slice(0, 72),
+          updatedAt: nextTimestamp
+        };
+
+        setBranches([createdBranch]);
+        setSelectedBranchId(createdBranch.id);
+        setDraftModelId(null);
+        setDraftParameters(null);
+      }
+
       setComposerValue('');
     } catch (error) {
       setErrorMessage(
         hasApiErrorCode(error, 'MODEL_NOT_CONFIGURED')
           ? '当前模型未配置，请切换到已配置模型或补充环境变量。'
+          : hasApiErrorCode(error, 'INVALID_INPUT')
+            ? '请先输入你的问题，再开始第一条对话。'
           : '发送失败，请稍后重试。'
       );
     } finally {
@@ -263,7 +420,12 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
     router.refresh();
   }
 
-  const statusTitle = selectedBranch?.title ?? (isLoading ? '加载中...' : '暂无会话');
+  const statusTitle = selectedBranch?.title ?? (isLoading ? '加载中...' : '输入第一条 Prompt');
+  const workspaceCopy =
+    errorMessage ??
+    (models.length === 0 && !isLoading
+      ? '当前环境还没有可用模型，请先完成模型环境变量配置。'
+      : '先写下你的问题。需要调整模型、系统提示词或采样参数时，打开右侧参数面板即可。');
 
   return (
     <main className={styles.page}>
@@ -290,38 +452,80 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
           </div>
         </header>
 
-        {!selectedBranch ? (
-          <section className={[styles.surface, styles.empty].join(' ').trim()}>
-            <div>
-              <h2 className={styles.emptyTitle}>
-                {isLoading ? '正在加载工作台...' : '暂无可用会话'}
-              </h2>
-              <p className={styles.emptyCopy}>
-                {errorMessage ??
-                  (models.length === 0
-                    ? '当前环境还没有可用模型，请先完成模型环境变量配置。'
-                    : '当前账号还没有历史会话，请先创建第一条对话。')}
-              </p>
-            </div>
-          </section>
-        ) : (
-          <section
-            className={[
-              styles.main,
-              isPanelOpen && isDesktop ? styles.mainPanelOpen : ''
-            ].join(' ').trim()}
-          >
-            <WorkspaceHistory
-              branches={orderedBranches}
-              selectedBranchId={selectedBranch.id}
-              onSelectBranch={setSelectedBranchId}
-            />
+        <section className={styles.main}>
+          <WorkspaceHistory
+            branches={orderedBranches}
+            selectedBranchId={selectedBranch?.id ?? null}
+            onSelectBranch={setSelectedBranchId}
+          />
 
-            <section className={[styles.surface, styles.workspace].join(' ').trim()}>
+          <section className={[styles.surface, styles.workspace].join(' ').trim()}>
+            {!selectedBranch ? (
+              <>
+                <div className={styles.conversationHeader}>
+                  <div>
+                    <div className={styles.eyebrow}>Prompt</div>
+                    <h2 className={styles.conversationTitle}>{statusTitle}</h2>
+                    <p className={styles.conversationSummary}>{workspaceCopy}</p>
+                  </div>
+                  {draftModel ? (
+                    <div className={styles.conversationBadge}>
+                      {draftModel.providerName} · {draftModel.displayName}
+                    </div>
+                  ) : null}
+                </div>
+
+                {isLoading ? (
+                  <div className={styles.emptyCanvas}>
+                    <h3 className={styles.emptyComposerTitle}>正在加载工作台...</h3>
+                    <p className={styles.emptyCopy}>正在同步历史记录、模型列表和参数状态。</p>
+                  </div>
+                ) : (
+                  <>
+                    <div className={styles.emptyCanvas}>
+                      <h3 className={styles.emptyComposerTitle}>开始第一条对话</h3>
+                      <p className={styles.emptyCopy}>首条消息会成为根会话，后续模型切换都会沿着它派生分支。</p>
+                    </div>
+
+                    <WorkspaceComposer
+                      value={composerValue}
+                      isSending={isSending}
+                      errorMessage={errorMessage}
+                      onChange={setComposerValue}
+                      onSend={handleSendMessage}
+                      label="输入第一条 Prompt"
+                      hint="参数面板可设置模型、系统提示词、温度、Top P 与 Max Token。"
+                      placeholder="输入你的第一条问题、任务目标或对比方向。"
+                      submitLabel="开始第一条对话"
+                      submitAriaLabel="开始第一条对话"
+                    />
+                  </>
+                )}
+              </>
+            ) : (
+              <>
               <div className={styles.conversationHeader}>
                 <div>
                   <div className={styles.eyebrow}>Current Branch</div>
                   <h2 className={styles.conversationTitle}>{statusTitle}</h2>
+                  {selectedBranchTrail.length > 1 ? (
+                    <div className={styles.branchTrail} aria-label="分支脉络">
+                      {selectedBranchTrail.map((branch, index) => (
+                        <React.Fragment key={branch.id}>
+                          {index > 0 ? <span className={styles.branchTrailDivider}>/</span> : null}
+                          <span
+                            className={
+                              index === selectedBranchTrail.length - 1
+                                ? styles.branchTrailCurrent
+                                : styles.branchTrailItem
+                            }
+                          >
+                            {branch.title}
+                          </span>
+                        </React.Fragment>
+                      ))}
+                    </div>
+                  ) : null}
                   <p className={styles.conversationSummary}>{selectedBranch.summary}</p>
                 </div>
                 <div className={styles.conversationBadge}>
@@ -338,20 +542,22 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
                 onChange={setComposerValue}
                 onSend={handleSendMessage}
               />
-            </section>
-
-            {isPanelOpen ? (
-              <WorkspaceParameterPanel
-                branch={selectedBranch}
-                models={models}
-                isDesktop={isDesktop}
-                onClose={() => setIsPanelOpen(false)}
-                onChangeParameters={handleParametersChange}
-                onSelectModel={handleSelectModel}
-              />
-            ) : null}
+              </>
+            )}
           </section>
-        )}
+        </section>
+
+        {isPanelOpen && activePanelBranch ? (
+          <WorkspaceParameterPanel
+            branch={activePanelBranch}
+            branches={orderedBranches}
+            models={models}
+            isDesktop={isDesktop}
+            onClose={() => setIsPanelOpen(false)}
+            onChangeParameters={handleParametersChange}
+            onSelectModel={handleSelectModel}
+          />
+        ) : null}
       </div>
     </main>
   );

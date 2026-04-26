@@ -172,6 +172,46 @@ async function mockWorkspaceApi(page: Page) {
   );
 }
 
+async function mockEmptyWorkspaceApi(page: Page) {
+  await page.route('**/api/models', (route) => fulfillJson(route, models));
+  await page.route('**/api/conversations', async (route) => {
+    if (route.request().method() === 'GET') {
+      await fulfillJson(route, []);
+      return;
+    }
+
+    await fulfillJson(
+      route,
+      {
+        id: 'first-conversation',
+        title: '帮我做一个首页重构方案',
+        modelId: 'openai:gpt-4.1',
+        sourceConversationId: null,
+        updatedAt: '2026-04-23T12:00:00.000Z'
+      },
+      201
+    );
+  });
+  await page.route('**/api/conversations/first-conversation/messages', (route) =>
+    fulfillJson(
+      route,
+      {
+        userMessage: {
+          id: 'first-user-message',
+          role: 'user',
+          content: '帮我做一个首页重构方案'
+        },
+        assistantMessage: {
+          id: 'first-assistant-message',
+          role: 'assistant',
+          content: '这是第一条会话的回复。'
+        }
+      },
+      201
+    )
+  );
+}
+
 test('user can register, log in, work in the branch-first workspace, and log out', async ({
   page
 }) => {
@@ -217,4 +257,40 @@ test('user can register, log in, work in the branch-first workspace, and log out
 
   await page.getByRole('button', { name: '退出登录' }).click();
   await expect(page).toHaveURL(/\/login$/);
+});
+
+test('user can open parameters and start the first conversation from an empty workspace', async ({
+  page
+}) => {
+  await mockEmptyWorkspaceApi(page);
+
+  const uniqueEmail = `playwright-empty-${Date.now()}@example.com`;
+
+  await page.goto('/register');
+  await page.getByLabel('电子邮箱').fill(uniqueEmail);
+  await page.getByLabel('密码').fill('password123');
+  await page.getByRole('button', { name: '注册' }).click();
+
+  await expect(page).toHaveURL(/\/login\?registered=1$/);
+
+  await page.getByLabel('电子邮箱').fill(uniqueEmail);
+  await page.getByLabel('密码').fill('password123');
+  await page.getByRole('button', { name: '登录' }).click();
+
+  await expect(page).toHaveURL(/\/workspace$/);
+  await expect(page.getByRole('heading', { name: '历史记录' })).toBeVisible();
+  await expect(page.getByText('暂无历史会话')).toBeVisible();
+  await expect(page.getByRole('heading', { name: '输入第一条 Prompt' })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: '参数设置' })).toBeHidden();
+
+  await page.getByRole('button', { name: '参数' }).click();
+  await expect(page.getByRole('complementary', { name: '参数设置' })).toBeVisible();
+  await expect(page.getByText('模型选择')).toBeVisible();
+  await page.getByRole('button', { name: '关闭参数面板' }).click();
+
+  await page.getByLabel('消息输入框').fill('帮我做一个首页重构方案');
+  await page.getByRole('button', { name: '开始第一条对话' }).click();
+
+  await expect(page.getByRole('heading', { name: '帮我做一个首页重构方案' })).toBeVisible();
+  await expect(page.getByLabel('消息列表').getByText('这是第一条会话的回复。')).toBeVisible();
 });
