@@ -886,7 +886,7 @@
   text-align: left;
   background: #ffffff;
   border-radius: 0.85rem;
-  padding: 1rem 3.1rem 1rem 1rem;
+  padding: 0.95rem 3.1rem 0.95rem 1rem;
 }
 
 .modelPickerButton {
@@ -918,7 +918,8 @@
 .modelCheck {
   position: absolute;
   right: 1rem;
-  top: 1.1rem;
+  top: 50%;
+  transform: translateY(-50%);
   color: #2563eb;
   font-size: 1.2rem;
   font-weight: 700;

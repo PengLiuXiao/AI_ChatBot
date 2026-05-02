@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 
 import type {
   WorkspaceBranch,
@@ -23,6 +23,16 @@ function parseNumber(value: string, fallback: number) {
   return Number.isFinite(nextValue) ? nextValue : fallback;
 }
 
+function normalizeMaxTokensInput(value: string) {
+  const digitsOnly = value.replace(/\D/g, '');
+
+  if (digitsOnly.length === 0) {
+    return '0';
+  }
+
+  return digitsOnly.replace(/^0+(?=\d)/, '');
+}
+
 export function WorkspaceParameterPanel({
   branch,
   models,
@@ -32,6 +42,13 @@ export function WorkspaceParameterPanel({
 }: WorkspaceParameterPanelProps) {
   const currentModel =
     models.find((model) => model.id === branch.modelId) ?? null;
+  const [maxTokensInput, setMaxTokensInput] = useState(() =>
+    String(branch.parameters.maxTokens)
+  );
+
+  useEffect(() => {
+    setMaxTokensInput(String(branch.parameters.maxTokens));
+  }, [branch.parameters.maxTokens]);
 
   function restoreDefaults() {
     if (!currentModel) {
@@ -39,6 +56,16 @@ export function WorkspaceParameterPanel({
     }
 
     onChangeParameters({ ...currentModel.defaultParameters });
+  }
+
+  function handleMaxTokensChange(value: string) {
+    const nextInput = normalizeMaxTokensInput(value);
+
+    setMaxTokensInput(nextInput);
+    onChangeParameters({
+      ...branch.parameters,
+      maxTokens: parseNumber(nextInput, 0)
+    });
   }
 
   return (
@@ -61,11 +88,9 @@ export function WorkspaceParameterPanel({
         </div>
 
         <div className={styles.panelSummary}>
-          <div className={styles.panelSummaryLabel}>当前实验分支</div>
+          <div className={styles.panelSummaryLabel}>当前会话</div>
           <div className={styles.panelSummaryTitle}>{branch.title}</div>
-          <div className={styles.panelSummaryMeta}>
-            {branch.modelProviderName} · {branch.modelDisplayName}
-          </div>
+          <div className={styles.panelSummaryMeta}>{branch.modelDisplayName}</div>
         </div>
 
         <div className={styles.panelSection}>
@@ -160,15 +185,10 @@ export function WorkspaceParameterPanel({
             id="max-tokens"
             className={styles.field}
             type="number"
-            min="1"
+            min="0"
             step="1"
-            value={branch.parameters.maxTokens}
-            onChange={(event) =>
-              onChangeParameters({
-                ...branch.parameters,
-                maxTokens: parseNumber(event.target.value, branch.parameters.maxTokens)
-              })
-            }
+            value={maxTokensInput}
+            onChange={(event) => handleMaxTokensChange(event.target.value)}
           />
         </div>
       </aside>
