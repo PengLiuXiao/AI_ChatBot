@@ -11,12 +11,10 @@ import styles from './workspace-shell.module.css';
 
 type WorkspaceParameterPanelProps = {
   branch: WorkspaceBranch;
-  branches: WorkspaceBranch[];
   models: WorkspaceModel[];
   isDesktop: boolean;
   onClose: () => void;
   onChangeParameters: (parameters: WorkspaceParameters) => void;
-  onSelectModel: (modelId: string) => void;
 };
 
 function parseNumber(value: string, fallback: number) {
@@ -27,12 +25,10 @@ function parseNumber(value: string, fallback: number) {
 
 export function WorkspaceParameterPanel({
   branch,
-  branches,
   models,
   isDesktop,
   onClose,
-  onChangeParameters,
-  onSelectModel
+  onChangeParameters
 }: WorkspaceParameterPanelProps) {
   const currentModel =
     models.find((model) => model.id === branch.modelId) ?? null;
@@ -53,7 +49,6 @@ export function WorkspaceParameterPanel({
           <div>
             <div className={styles.eyebrow}>Settings</div>
             <h2 className={styles.panelTitle}>参数设置</h2>
-            <p className={styles.panelCopy}>模型切换会派生新分支；当前分支的提示词和采样参数会独立保存。</p>
           </div>
           <button
             type="button"
@@ -70,44 +65,6 @@ export function WorkspaceParameterPanel({
           <div className={styles.panelSummaryTitle}>{branch.title}</div>
           <div className={styles.panelSummaryMeta}>
             {branch.modelProviderName} · {branch.modelDisplayName}
-          </div>
-        </div>
-
-        <div className={styles.panelSection}>
-          <div className={styles.sectionHeading}>
-            <div>
-              <div className={styles.fieldLabel}>模型选择</div>
-              <p className={styles.hint}>切换到其他模型会沿用当前上下文；若该模型还没有分支，会自动派生一个新分支。</p>
-            </div>
-          </div>
-          <div className={styles.modelGrid}>
-            {models.map((model) => {
-              const isActive = model.id === branch.modelId;
-              const hasExistingBranch = branches.some(
-                (candidate) =>
-                  candidate.parentId === branch.id && candidate.modelId === model.id
-              );
-
-              return (
-                <button
-                  key={model.id}
-                  type="button"
-                  className={[
-                    styles.modelButton,
-                    isActive ? styles.modelButtonActive : ''
-                  ].join(' ').trim()}
-                  onClick={() => onSelectModel(model.id)}
-                >
-                  <span className={styles.modelButtonRow}>
-                    <strong>{model.displayName}</strong>
-                    <span className={styles.modelTag}>
-                      {isActive ? '当前分支' : hasExistingBranch ? '已有分支' : '派生新分支'}
-                    </span>
-                  </span>
-                  <div className={styles.metaText}>{model.providerName} · {model.description}</div>
-                </button>
-              );
-            })}
           </div>
         </div>
 
@@ -145,7 +102,6 @@ export function WorkspaceParameterPanel({
           <div className={styles.sectionHeading}>
             <div>
               <div className={styles.fieldLabel}>采样控制</div>
-              <p className={styles.hint}>温度决定开放程度，Top P 控制采样范围。调得更激进时，更适合新分支做探索。</p>
             </div>
           </div>
           <div className={styles.metricRow}>

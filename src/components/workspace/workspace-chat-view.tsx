@@ -10,9 +10,9 @@ type WorkspaceChatViewProps = {
 };
 
 const roleLabelMap = {
-  system: '系统',
-  user: '用户',
-  assistant: 'AI Assistant'
+  system: 'SYSTEM',
+  user: 'USER',
+  assistant: 'ASSISTANT'
 } as const;
 
 export function WorkspaceChatView({ branch }: WorkspaceChatViewProps) {
