@@ -219,15 +219,35 @@ describe('WorkspaceShell', () => {
 
     expect(screen.queryByRole('complementary', { name: '参数设置' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '参数' }));
+    const toggleButton = screen.getByRole('button', { name: '参数' });
+
+    fireEvent.click(toggleButton);
     expect(screen.getByRole('complementary', { name: '参数设置' })).toBeVisible();
 
-    fireEvent.click(screen.getByRole('button', { name: '关闭参数面板' }));
+    fireEvent.click(toggleButton);
     await waitFor(() => {
       expect(
         screen.queryByRole('complementary', { name: '参数设置' })
       ).not.toBeInTheDocument();
     });
+  });
+
+  it('does not render composer tool buttons in the empty workspace state', async () => {
+    render(
+      <WorkspaceShell
+        currentUser={{
+          id: 'user-1',
+          email: 'alice@example.com'
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('消息输入框')).toBeVisible();
+    });
+
+    expect(screen.queryByRole('button', { name: '添加附件' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '打开快捷设置' })).not.toBeInTheDocument();
   });
 
   it('sends a message and appends the assistant response', async () => {
@@ -317,7 +337,7 @@ describe('WorkspaceShell', () => {
 
     expect(screen.getByRole('heading', { name: '历史记录' })).toBeVisible();
     expect(screen.getByText('暂无历史会话')).toBeVisible();
-    expect(screen.getByRole('heading', { name: '输入第一条 Prompt' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: '开始对话' })).toBeVisible();
     expect(screen.queryByRole('complementary', { name: '参数设置' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '参数' }));
@@ -384,25 +404,24 @@ describe('WorkspaceShell', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: '输入第一条 Prompt' })).toBeVisible();
+      expect(screen.getByRole('heading', { name: '开始对话' })).toBeVisible();
     });
 
     expect(screen.getByLabelText('消息输入框')).toBeVisible();
 
-    fireEvent.click(screen.getByRole('button', { name: '参数' }));
-    expect(screen.getByText('模型选择')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'GPT-4.1' }));
+    expect(screen.getByLabelText('模型选择列表')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: /Claude Sonnet/ }));
-    fireEvent.click(screen.getByRole('button', { name: '关闭参数面板' }));
 
     fireEvent.change(screen.getByLabelText('消息输入框'), {
       target: {
         value: '帮我做一个重构方案'
       }
     });
-    fireEvent.click(screen.getByRole('button', { name: '开始第一条对话' }));
+    fireEvent.click(screen.getByRole('button', { name: '发送消息' }));
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: '帮我做一个重构方案' })).toBeVisible();
+      expect(screen.getByRole('button', { name: '查看会话 帮我做一个重构方案' })).toBeVisible();
     });
 
     expect(

@@ -27,25 +27,65 @@ type WorkspaceShellProps = {
   currentUser: SessionUser;
 };
 
-function buildBranchTrail(
-  branch: WorkspaceBranch | null,
-  branchMap: Map<string, WorkspaceBranch>
-) {
-  if (!branch) {
-    return [];
-  }
+function GearIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className={styles.topbarButtonIcon}>
+      <path
+        d="M10.4 3.3H13.6L14.2 5.58C14.72 5.76 15.22 5.97 15.7 6.22L17.82 5.26L20.08 7.52L19.12 9.64C19.37 10.12 19.58 10.62 19.76 11.14L22.04 11.74V14.94L19.76 15.54C19.58 16.06 19.37 16.56 19.12 17.04L20.08 19.16L17.82 21.42L15.7 20.46C15.22 20.71 14.72 20.92 14.2 21.1L13.6 23.38H10.4L9.8 21.1C9.28 20.92 8.78 20.71 8.3 20.46L6.18 21.42L3.92 19.16L4.88 17.04C4.63 16.56 4.42 16.06 4.24 15.54L1.96 14.94V11.74L4.24 11.14C4.42 10.62 4.63 10.12 4.88 9.64L3.92 7.52L6.18 5.26L8.3 6.22C8.78 5.97 9.28 5.76 9.8 5.58L10.4 3.3Z"
+        fill="none"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.7"
+      />
+      <circle cx="12" cy="13.34" r="3.1" fill="none" stroke="currentColor" strokeWidth="1.7" />
+    </svg>
+  );
+}
 
-  const trail: WorkspaceBranch[] = [];
-  let currentBranch: WorkspaceBranch | null = branch;
+function ModelCubeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className={styles.modelTriggerIcon}>
+      <path
+        d="M12 3L19.5 7.2V16.8L12 21L4.5 16.8V7.2L12 3Z"
+        fill="none"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.8"
+      />
+      <path
+        d="M12 3V12M19.5 7.2L12 12L4.5 7.2"
+        fill="none"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.8"
+      />
+    </svg>
+  );
+}
 
-  while (currentBranch) {
-    trail.unshift(currentBranch);
-    currentBranch = currentBranch.parentId
-      ? (branchMap.get(currentBranch.parentId) ?? null)
-      : null;
-  }
-
-  return trail;
+function EmptyConversationIcon() {
+  return (
+    <svg viewBox="0 0 120 120" aria-hidden="true" className={styles.emptyConversationIcon}>
+      <circle cx="60" cy="60" r="58" fill="none" stroke="currentColor" opacity="0.1" />
+      <circle cx="60" cy="60" r="33" fill="url(#emptyConversationBg)" />
+      <path
+        d="M44 53.5C44 46.596 49.596 41 56.5 41H63.5C70.404 41 76 46.596 76 53.5V61.9C76 68.804 70.404 74.4 63.5 74.4H56L49 81C47.606 82.314 45.4 81.326 45.4 79.39V73.34C41.466 71.9 38.6 68.118 38.6 63.7V53.5C38.6 46.596 44.196 41 51.1 41H56.5"
+        fill="#DDE9FF"
+      />
+      <circle cx="52" cy="58" r="3.2" fill="#94B2F5" />
+      <circle cx="60" cy="58" r="3.2" fill="#94B2F5" />
+      <circle cx="68" cy="58" r="3.2" fill="#94B2F5" />
+      <defs>
+        <radialGradient id="emptyConversationBg" cx="0" cy="0" r="1" gradientTransform="translate(60 54) rotate(90) scale(39)">
+          <stop stopColor="#F6F9FF" />
+          <stop offset="1" stopColor="#EEF4FF" />
+        </radialGradient>
+      </defs>
+    </svg>
+  );
 }
 
 export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
@@ -59,6 +99,7 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
   const [isPanelOpen, setIsPanelOpen] = useState(false);
+  const [isModelPickerOpen, setIsModelPickerOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [viewportWidth, setViewportWidth] = useState<number>(1600);
   const refreshRequestIdRef = useRef(0);
@@ -188,14 +229,6 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
         }
       : null;
   const activePanelBranch = selectedBranch ?? draftBranch;
-  const branchMap = useMemo(
-    () => new Map(branches.map((branch) => [branch.id, branch])),
-    [branches]
-  );
-  const selectedBranchTrail = useMemo(
-    () => buildBranchTrail(selectedBranch, branchMap),
-    [branchMap, selectedBranch]
-  );
   const isDesktop = viewportWidth > 1100;
   const orderedBranches = useMemo(
     () =>
@@ -234,10 +267,12 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
 
       setDraftModelId(model.id);
       setDraftParameters({ ...model.defaultParameters });
+      setIsModelPickerOpen(false);
       return;
     }
 
     if (selectedBranch.modelId === modelId) {
+      setIsModelPickerOpen(false);
       return;
     }
 
@@ -247,6 +282,7 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
 
     if (existingBranch) {
       setSelectedBranchId(existingBranch.id);
+      setIsModelPickerOpen(false);
       return;
     }
 
@@ -287,6 +323,7 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
 
       setBranches((currentBranches) => [derivedBranch, ...currentBranches]);
       setSelectedBranchId(derivedBranch.id);
+      setIsModelPickerOpen(false);
     } catch (error) {
       setErrorMessage(
         hasApiErrorCode(error, 'MODEL_NOT_CONFIGURED')
@@ -420,12 +457,90 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
     router.refresh();
   }
 
-  const statusTitle = selectedBranch?.title ?? (isLoading ? '加载中...' : '输入第一条 Prompt');
-  const workspaceCopy =
-    errorMessage ??
-    (models.length === 0 && !isLoading
-      ? '当前环境还没有可用模型，请先完成模型环境变量配置。'
-      : '先写下你的问题。需要调整模型、系统提示词或采样参数时，打开右侧参数面板即可。');
+  const activeModel =
+    models.find((model) => model.id === (selectedBranch?.modelId ?? draftModelId ?? null)) ??
+    draftModel ??
+    null;
+  const modelButtonLabel = activeModel?.displayName ?? '模型';
+
+  function handleCreateConversation() {
+    setSelectedBranchId(null);
+    setComposerValue('');
+    setErrorMessage(null);
+    setIsPanelOpen(false);
+    setIsModelPickerOpen(false);
+
+    if (selectedBranch) {
+      setDraftModelId(selectedBranch.modelId);
+      setDraftParameters({ ...selectedBranch.parameters });
+      return;
+    }
+
+    if (models[0]) {
+      setDraftModelId((current) => current ?? models[0].id);
+      setDraftParameters((current) => current ?? { ...models[0].defaultParameters });
+    }
+  }
+
+  function renderModelSelector() {
+    return (
+      <div className={styles.modelSelector}>
+        <button
+          type="button"
+          className={[styles.outlineButton, styles.modelTrigger].join(' ').trim()}
+          onClick={() => {
+            setIsModelPickerOpen((current) => !current);
+            setIsPanelOpen(false);
+          }}
+          disabled={models.length === 0 && !isLoading}
+        >
+          <ModelCubeIcon />
+          <span className={styles.modelTriggerLabel}>{modelButtonLabel}</span>
+          <span className={styles.modelTriggerArrow} aria-hidden="true">
+            ▾
+          </span>
+        </button>
+
+        {isModelPickerOpen ? (
+          <div className={styles.modelPicker} aria-label="模型选择列表">
+            {models.map((model) => {
+              const isActive = model.id === (selectedBranch?.modelId ?? draftModelId ?? null);
+              const hasExistingBranch = selectedBranch
+                ? branches.some(
+                    (candidate) =>
+                      candidate.parentId === selectedBranch.id && candidate.modelId === model.id
+                  )
+                : false;
+
+              return (
+                <button
+                  key={model.id}
+                  type="button"
+                  className={[
+                    styles.modelButton,
+                    styles.modelPickerButton,
+                    isActive ? styles.modelButtonActive : ''
+                  ].join(' ').trim()}
+                  onClick={() => void handleSelectModel(model.id)}
+                >
+                <span className={styles.modelButtonRow}>
+                  <strong>{model.displayName}</strong>
+                  {isActive || hasExistingBranch ? (
+                    <span className={styles.modelTag}>
+                      {isActive ? '当前使用' : '已有分支'}
+                    </span>
+                  ) : null}
+                </span>
+                <div className={styles.metaText}>{model.providerName} · {model.description}</div>
+                {isActive ? <span className={styles.modelCheck}>✓</span> : null}
+              </button>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <main className={styles.page}>
@@ -438,12 +553,16 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
           <div className={styles.topbarActions}>
             <button
               type="button"
-              className={styles.outlineButton}
-              onClick={() => setIsPanelOpen(true)}
+              className={[styles.outlineButton, styles.topbarActionButton].join(' ').trim()}
+              onClick={() => {
+                setIsPanelOpen((current) => !current);
+                setIsModelPickerOpen(false);
+              }}
             >
-              参数
+              <GearIcon />
+              <span>参数</span>
             </button>
-            <button type="button" className={styles.outlineButton} onClick={handleLogout}>
+            <button type="button" className={[styles.outlineButton, styles.topbarActionButton].join(' ').trim()} onClick={handleLogout}>
               退出登录
             </button>
             <div className={styles.avatar} aria-label="当前用户">
@@ -457,108 +576,54 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
             branches={orderedBranches}
             selectedBranchId={selectedBranch?.id ?? null}
             onSelectBranch={setSelectedBranchId}
+            onCreateConversation={handleCreateConversation}
           />
 
           <section className={[styles.surface, styles.workspace].join(' ').trim()}>
+            <div className={styles.workspaceToolbar}>{renderModelSelector()}</div>
             {!selectedBranch ? (
               <>
-                <div className={styles.conversationHeader}>
-                  <div>
-                    <div className={styles.eyebrow}>Prompt</div>
-                    <h2 className={styles.conversationTitle}>{statusTitle}</h2>
-                    <p className={styles.conversationSummary}>{workspaceCopy}</p>
-                  </div>
-                  {draftModel ? (
-                    <div className={styles.conversationBadge}>
-                      {draftModel.providerName} · {draftModel.displayName}
-                    </div>
-                  ) : null}
-                </div>
-
                 {isLoading ? (
                   <div className={styles.emptyCanvas}>
                     <h3 className={styles.emptyComposerTitle}>正在加载工作台...</h3>
                     <p className={styles.emptyCopy}>正在同步历史记录、模型列表和参数状态。</p>
                   </div>
                 ) : (
-                  <>
-                    <div className={styles.emptyCanvas}>
-                      <h3 className={styles.emptyComposerTitle}>开始第一条对话</h3>
-                      <p className={styles.emptyCopy}>首条消息会成为根会话，后续模型切换都会沿着它派生分支。</p>
-                    </div>
-
-                    <WorkspaceComposer
-                      value={composerValue}
-                      isSending={isSending}
-                      errorMessage={errorMessage}
-                      onChange={setComposerValue}
-                      onSend={handleSendMessage}
-                      label="输入第一条 Prompt"
-                      hint="参数面板可设置模型、系统提示词、温度、Top P 与 Max Token。"
-                      placeholder="输入你的第一条问题、任务目标或对比方向。"
-                      submitLabel="开始第一条对话"
-                      submitAriaLabel="开始第一条对话"
-                    />
-                  </>
+                  <div className={styles.emptyCanvas}>
+                    <EmptyConversationIcon />
+                    <h3 className={styles.emptyComposerTitle}>开始对话</h3>
+                  </div>
                 )}
               </>
             ) : (
               <>
-              <div className={styles.conversationHeader}>
-                <div>
-                  <div className={styles.eyebrow}>Current Branch</div>
-                  <h2 className={styles.conversationTitle}>{statusTitle}</h2>
-                  {selectedBranchTrail.length > 1 ? (
-                    <div className={styles.branchTrail} aria-label="分支脉络">
-                      {selectedBranchTrail.map((branch, index) => (
-                        <React.Fragment key={branch.id}>
-                          {index > 0 ? <span className={styles.branchTrailDivider}>/</span> : null}
-                          <span
-                            className={
-                              index === selectedBranchTrail.length - 1
-                                ? styles.branchTrailCurrent
-                                : styles.branchTrailItem
-                            }
-                          >
-                            {branch.title}
-                          </span>
-                        </React.Fragment>
-                      ))}
-                    </div>
-                  ) : null}
-                  <p className={styles.conversationSummary}>{selectedBranch.summary}</p>
-                </div>
-                <div className={styles.conversationBadge}>
-                  {selectedBranch.modelProviderName} · {selectedBranch.modelDisplayName}
-                </div>
-              </div>
-
               <WorkspaceChatView branch={selectedBranch} />
-
-              <WorkspaceComposer
-                value={composerValue}
-                isSending={isSending}
-                errorMessage={errorMessage}
-                onChange={setComposerValue}
-                onSend={handleSendMessage}
-              />
               </>
             )}
+
+            <WorkspaceComposer
+              value={composerValue}
+              isSending={isSending}
+              errorMessage={errorMessage}
+              onChange={setComposerValue}
+              onSend={handleSendMessage}
+              submitLabel={selectedBranch ? '发送' : '发送'}
+              submitAriaLabel={selectedBranch ? '发送消息' : '发送消息'}
+            />
           </section>
         </section>
 
         {isPanelOpen && activePanelBranch ? (
           <WorkspaceParameterPanel
             branch={activePanelBranch}
-            branches={orderedBranches}
             models={models}
             isDesktop={isDesktop}
             onClose={() => setIsPanelOpen(false)}
             onChangeParameters={handleParametersChange}
-            onSelectModel={handleSelectModel}
           />
         ) : null}
       </div>
+      <div className={styles.floatingAvatar}>{currentUser.email.slice(0, 1).toUpperCase()}</div>
     </main>
   );
 }

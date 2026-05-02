@@ -242,14 +242,16 @@ test('user can register, log in, work in the branch-first workspace, and log out
   await expect(page.getByRole('complementary', { name: '参数设置' })).toBeVisible();
 
   await page.getByLabel('系统提示词').fill('为搜索实验分支保持检索优先。');
+  await page.getByRole('button', { name: '关闭参数面板' }).click();
+  await page.getByRole('button', { name: 'GPT-4.1' }).click();
+  await expect(page.getByLabel('模型选择列表')).toBeVisible();
   await page.getByRole('button', { name: /Claude Sonnet/ }).click();
 
   await expect(
     page.getByRole('button', { name: '查看会话 架构探索 · Claude', exact: true })
   ).toBeVisible();
-  await expect(page.getByRole('heading', { name: '架构探索 · Claude' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Claude Sonnet' })).toBeVisible();
 
-  await page.getByRole('button', { name: '关闭参数面板' }).click();
   await page.getByLabel('消息输入框').fill('请帮我继续总结。');
   await page.getByRole('button', { name: '发送消息' }).click();
 
@@ -280,17 +282,18 @@ test('user can open parameters and start the first conversation from an empty wo
   await expect(page).toHaveURL(/\/workspace$/);
   await expect(page.getByRole('heading', { name: '历史记录' })).toBeVisible();
   await expect(page.getByText('暂无历史会话')).toBeVisible();
-  await expect(page.getByRole('heading', { name: '输入第一条 Prompt' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '开始第一条对话' })).toBeVisible();
   await expect(page.getByRole('complementary', { name: '参数设置' })).toBeHidden();
 
-  await page.getByRole('button', { name: '参数' }).click();
-  await expect(page.getByRole('complementary', { name: '参数设置' })).toBeVisible();
-  await expect(page.getByText('模型选择')).toBeVisible();
-  await page.getByRole('button', { name: '关闭参数面板' }).click();
+  await page.getByRole('button', { name: 'GPT-4.1' }).click();
+  await expect(page.getByLabel('模型选择列表')).toBeVisible();
+  await page.getByRole('button', { name: /Claude Sonnet/ }).click();
 
   await page.getByLabel('消息输入框').fill('帮我做一个首页重构方案');
-  await page.getByRole('button', { name: '开始第一条对话' }).click();
+  await page.getByRole('button', { name: '发送消息' }).click();
 
-  await expect(page.getByRole('heading', { name: '帮我做一个首页重构方案' })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: '查看会话 帮我做一个首页重构方案', exact: true })
+  ).toBeVisible();
   await expect(page.getByLabel('消息列表').getByText('这是第一条会话的回复。')).toBeVisible();
 });

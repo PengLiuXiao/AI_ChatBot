@@ -19,7 +19,6 @@ type ApiErrorResponse = {
 const modeCopy = {
   login: {
     title: '登录您的账号',
-    subtitle: '欢迎回来，即刻开始多模型智能对话',
     button: '登录',
     submitPath: '/api/auth/login',
     footerCopy: '还没有账号？',
@@ -28,7 +27,6 @@ const modeCopy = {
   },
   register: {
     title: '注册您的账号',
-    subtitle: '创建一个新的工作空间，开始分支式对话体验',
     button: '注册',
     submitPath: '/api/auth/register',
     footerCopy: '已经有账号？',
@@ -106,14 +104,12 @@ export function AuthForm({ mode }: AuthFormProps) {
     <main className={styles.page}>
       <div className={styles.shell}>
         <div className={styles.brand}>
-          <div className={styles.brandBadge}>聊</div>
           <div className={styles.brandTitle}>大模型体验平台</div>
         </div>
 
         <section className={styles.card} aria-label={copy.title}>
           <div className={styles.header}>
             <h1 className={styles.title}>{copy.title}</h1>
-            <p className={styles.subtitle}>{copy.subtitle}</p>
           </div>
 
           <form className={styles.form} onSubmit={handleSubmit}>
@@ -133,14 +129,9 @@ export function AuthForm({ mode }: AuthFormProps) {
             </div>
 
             <div className={styles.fieldGroup}>
-              <div className={styles.fieldLabelRow}>
-                <label className={styles.label} htmlFor={`${mode}-password`}>
-                  密码
-                </label>
-                {mode === 'login' ? (
-                  <span className={styles.ghostLink}>暂不支持找回密码</span>
-                ) : null}
-              </div>
+              <label className={styles.label} htmlFor={`${mode}-password`}>
+                密码
+              </label>
               <input
                 id={`${mode}-password`}
                 className={styles.field}
@@ -170,11 +161,6 @@ export function AuthForm({ mode }: AuthFormProps) {
             </Link>
           </div>
         </section>
-
-        <div className={styles.legal}>
-          <span>© 2026 大模型体验平台. 保留所有权利。</span>
-          <span>隐私政策 · 服务条款 · 帮助中心</span>
-        </div>
       </div>
     </main>
   );
