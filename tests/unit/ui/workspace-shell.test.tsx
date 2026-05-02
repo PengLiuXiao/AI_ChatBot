@@ -278,6 +278,50 @@ describe('WorkspaceShell', () => {
     });
   });
 
+  it('sends on Enter and keeps Shift+Enter for multiline input', async () => {
+    render(
+      <WorkspaceShell
+        currentUser={{
+          id: 'user-1',
+          email: 'alice@example.com'
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('消息输入框')).toBeVisible();
+    });
+
+    const composer = screen.getByLabelText('消息输入框');
+
+    fireEvent.change(composer, {
+      target: {
+        value: '第一行'
+      }
+    });
+
+    fireEvent.keyDown(composer, {
+      key: 'Enter',
+      code: 'Enter',
+      shiftKey: true
+    });
+
+    expect(
+      fetchMock.mock.calls.filter(([, init]) => (init?.method ?? 'GET') === 'POST')
+    ).toHaveLength(0);
+
+    fireEvent.keyDown(composer, {
+      key: 'Enter',
+      code: 'Enter'
+    });
+
+    await waitFor(() => {
+      expect(
+        within(screen.getByLabelText('消息列表')).getByText('这是新的助手回复。')
+      ).toBeVisible();
+    });
+  });
+
   it('restores the selected branch parameters back to the model defaults', async () => {
     render(
       <WorkspaceShell
