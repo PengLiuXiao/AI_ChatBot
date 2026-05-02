@@ -312,9 +312,7 @@ export function WorkspaceHistory({
               <span className={styles.historyButtonInner}>
                 <span className={styles.historyItemTitle}>{branch.title}</span>
                 <span className={styles.historyItemSummary}>{branch.summary}</span>
-                <span className={styles.historyFootnote}>
-                  {branch.modelProviderName} · {branch.modelDisplayName}
-                </span>
+                <span className={styles.historyFootnote}>{branch.modelDisplayName}</span>
               </span>
             </button>
           )}

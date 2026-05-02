@@ -576,7 +576,10 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
           updatedAt: nextTimestamp
         };
 
-        setBranches([createdBranch]);
+        setBranches((currentBranches) => [
+          createdBranch,
+          ...currentBranches.filter((branch) => branch.id !== createdBranch.id)
+        ]);
         setSelectedBranchId(createdBranch.id);
         setDraftModelId(null);
         setDraftParameters(null);
@@ -670,17 +673,16 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
                   ].join(' ').trim()}
                   onClick={() => void handleSelectModel(model.id)}
                 >
-                <span className={styles.modelButtonRow}>
-                  <strong>{model.displayName}</strong>
-                  {isActive || hasExistingBranch ? (
-                    <span className={styles.modelTag}>
-                      {isActive ? '当前使用' : '已有分支'}
-                    </span>
-                  ) : null}
-                </span>
-                <div className={styles.metaText}>{model.providerName} · {model.description}</div>
-                {isActive ? <span className={styles.modelCheck}>✓</span> : null}
-              </button>
+                  <span className={styles.modelButtonRow}>
+                    <strong>{model.displayName}</strong>
+                    {isActive || hasExistingBranch ? (
+                      <span className={styles.modelTag}>
+                        {isActive ? '当前使用' : '已有分支'}
+                      </span>
+                    ) : null}
+                  </span>
+                  {isActive ? <span className={styles.modelCheck}>✓</span> : null}
+                </button>
               );
             })}
           </div>

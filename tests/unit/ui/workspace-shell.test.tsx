@@ -225,6 +225,38 @@ describe('WorkspaceShell', () => {
         }, 201);
       }
 
+      if (url === '/api/conversations' && method === 'POST') {
+        return jsonResponse(
+          {
+            id: 'new-root-conversation',
+            title: '新的独立问题',
+            modelId: 'openai:gpt-4.1',
+            isPinned: false,
+            sourceConversationId: null,
+            updatedAt: '2026-04-23T12:40:00.000Z'
+          },
+          201
+        );
+      }
+
+      if (url === '/api/conversations/new-root-conversation/messages' && method === 'POST') {
+        return jsonResponse(
+          {
+            userMessage: {
+              id: 'new-root-user-message',
+              role: 'user',
+              content: '新的独立问题'
+            },
+            assistantMessage: {
+              id: 'new-root-assistant-message',
+              role: 'assistant',
+              content: '这是新独立会话的回复。'
+            }
+          },
+          201
+        );
+      }
+
       return Promise.reject(new Error(`Unhandled fetch: ${method} ${url}`));
     });
   });
@@ -251,6 +283,100 @@ describe('WorkspaceShell', () => {
     const historyButtons = screen.getAllByRole('button', { name: /查看会话/ });
     expect(historyButtons[0]).toHaveAccessibleName('查看会话 架构探索');
     expect(historyButtons[1]).toHaveAccessibleName('查看会话 架构探索 · Claude');
+  });
+
+  it('shows only the model name in history cards', async () => {
+    render(
+      <WorkspaceShell
+        currentUser={{
+          id: 'user-1',
+          email: 'alice@example.com'
+        }}
+      />
+    );
+
+    const rootHistoryButton = await screen.findByRole('button', {
+      name: '查看会话 架构探索'
+    });
+
+    expect(within(rootHistoryButton).getByText('GPT-4.1')).toBeVisible();
+    expect(within(rootHistoryButton).queryByText('OpenAI · GPT-4.1')).not.toBeInTheDocument();
+  });
+
+  it('shows the current conversation label and only the model name in the parameter summary', async () => {
+    render(
+      <WorkspaceShell
+        currentUser={{
+          id: 'user-1',
+          email: 'alice@example.com'
+        }}
+      />
+    );
+
+    await screen.findByRole('button', { name: '参数' });
+
+    fireEvent.click(screen.getByRole('button', { name: '参数' }));
+
+    const panel = screen.getByRole('complementary', { name: '参数设置' });
+    expect(within(panel).getByText('当前会话')).toBeVisible();
+    expect(within(panel).getByText('GPT-4.1')).toBeVisible();
+    expect(within(panel).queryByText('当前实验分支')).not.toBeInTheDocument();
+    expect(within(panel).queryByText('OpenAI · GPT-4.1')).not.toBeInTheDocument();
+  });
+
+  it('keeps model descriptions out of the model dropdown', async () => {
+    render(
+      <WorkspaceShell
+        currentUser={{
+          id: 'user-1',
+          email: 'alice@example.com'
+        }}
+      />
+    );
+
+    await screen.findByRole('button', { name: 'GPT-4.1' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'GPT-4.1' }));
+
+    const modelList = screen.getByLabelText('模型选择列表');
+    expect(within(modelList).getByText('GPT-4.1')).toBeVisible();
+    expect(within(modelList).getByText('Claude Sonnet')).toBeVisible();
+    expect(within(modelList).queryByText(/适合稳定迭代/)).not.toBeInTheDocument();
+    expect(within(modelList).queryByText(/适合长文/)).not.toBeInTheDocument();
+    expect(within(modelList).queryByText(/OpenAI/)).not.toBeInTheDocument();
+    expect(within(modelList).queryByText(/Anthropic/)).not.toBeInTheDocument();
+  });
+
+  it('normalizes max token input to 0 when cleared and replaces the leading 0 on the next digit', async () => {
+    render(
+      <WorkspaceShell
+        currentUser={{
+          id: 'user-1',
+          email: 'alice@example.com'
+        }}
+      />
+    );
+
+    await screen.findByRole('button', { name: '参数' });
+
+    fireEvent.click(screen.getByRole('button', { name: '参数' }));
+
+    const maxTokensInput = screen.getByLabelText('输出限制');
+    fireEvent.change(maxTokensInput, {
+      target: {
+        value: ''
+      }
+    });
+
+    expect(maxTokensInput).toHaveValue(0);
+
+    fireEvent.change(maxTokensInput, {
+      target: {
+        value: '04'
+      }
+    });
+
+    expect(maxTokensInput).toHaveValue(4);
   });
 
   it('toggles pin state and moves the branch into the pinned section', async () => {
@@ -408,6 +534,37 @@ describe('WorkspaceShell', () => {
         within(screen.getByLabelText('消息列表')).getByText('这是新的助手回复。')
       ).toBeVisible();
     });
+  });
+
+  it('keeps existing history items after creating a new root conversation', async () => {
+    render(
+      <WorkspaceShell
+        currentUser={{
+          id: 'user-1',
+          email: 'alice@example.com'
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '查看会话 架构探索' })).toBeVisible();
+    });
+    expect(screen.getByRole('button', { name: '查看会话 架构探索 · Claude' })).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: '开始新对话' }));
+    fireEvent.change(screen.getByLabelText('消息输入框'), {
+      target: {
+        value: '新的独立问题'
+      }
+    });
+    fireEvent.click(screen.getByRole('button', { name: '发送消息' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '查看会话 新的独立问题' })).toBeVisible();
+    });
+
+    expect(screen.getByRole('button', { name: '查看会话 架构探索' })).toBeVisible();
+    expect(screen.getByRole('button', { name: '查看会话 架构探索 · Claude' })).toBeVisible();
   });
 
   it('sends on Enter and keeps Shift+Enter for multiline input', async () => {
