@@ -71,6 +71,7 @@ describe('/api/conversations', () => {
         id: 'openai-conversation',
         title: 'OpenAI 会话',
         modelId: 'openai:gpt-4.1',
+        isPinned: false,
         sourceConversationId: null,
         updatedAt: '2026-04-19T00:00:00.000Z'
       },
@@ -78,6 +79,7 @@ describe('/api/conversations', () => {
         id: 'deepseek-conversation',
         title: 'DeepSeek 会话',
         modelId: 'deepseek:deepseek-chat',
+        isPinned: true,
         sourceConversationId: null,
         updatedAt: '2026-04-19T00:01:00.000Z'
       }
@@ -90,9 +92,14 @@ describe('/api/conversations', () => {
       where: {
         userId: 'user-1'
       },
-      orderBy: {
-        updatedAt: 'desc'
-      }
+      orderBy: [
+        {
+          isPinned: 'desc'
+        },
+        {
+          updatedAt: 'desc'
+        }
+      ]
     });
     await expect(response.json()).resolves.toEqual([
       expect.objectContaining({
@@ -110,6 +117,7 @@ describe('/api/conversations', () => {
         id: 'deepseek-conversation',
         title: 'DeepSeek 会话',
         modelId: 'deepseek:deepseek-reasoner',
+        isPinned: true,
         sourceConversationId: null,
         updatedAt: '2026-04-19T00:01:00.000Z'
       },
@@ -117,6 +125,7 @@ describe('/api/conversations', () => {
         id: 'openai-conversation',
         title: 'OpenAI 会话',
         modelId: 'openai:gpt-4.1',
+        isPinned: false,
         sourceConversationId: null,
         updatedAt: '2026-04-19T00:00:00.000Z'
       }
@@ -168,6 +177,7 @@ describe('/api/conversations', () => {
       id: 'conversation-1',
       title: '第一条对话',
       modelId: 'openai:gpt-4.1',
+      isPinned: false,
       userId: 'user-1',
       sourceConversationId: null
     });

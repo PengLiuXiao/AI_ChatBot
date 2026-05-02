@@ -61,6 +61,7 @@ const conversations = [
     id: 'root-conversation',
     title: '架构探索',
     modelId: 'openai:gpt-4.1',
+    isPinned: false,
     sourceConversationId: null,
     updatedAt: '2026-04-23T12:00:00.000Z'
   },
@@ -68,6 +69,7 @@ const conversations = [
     id: 'branch-conversation',
     title: '架构探索 · Claude',
     modelId: 'anthropic:claude-sonnet',
+    isPinned: false,
     sourceConversationId: 'root-conversation',
     updatedAt: '2026-04-23T12:01:00.000Z'
   }
@@ -79,6 +81,7 @@ const conversationDetails = {
     title: '架构探索',
     userId: 'user-1',
     modelId: 'openai:gpt-4.1',
+    isPinned: false,
     sourceConversationId: null,
     model: models[0],
     sourceConversation: null,
@@ -100,6 +103,7 @@ const conversationDetails = {
     title: '架构探索 · Claude',
     userId: 'user-1',
     modelId: 'anthropic:claude-sonnet',
+    isPinned: false,
     sourceConversationId: 'root-conversation',
     model: models[1],
     sourceConversation: {
@@ -156,8 +160,54 @@ describe('WorkspaceShell', () => {
         return jsonResponse(conversationDetails['root-conversation']);
       }
 
+      if (url === '/api/conversations/root-conversation' && method === 'PATCH') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          title?: string;
+          isPinned?: boolean;
+        };
+
+        return jsonResponse({
+          id: 'root-conversation',
+          userId: 'user-1',
+          title: body.title ?? '架构探索',
+          modelId: 'openai:gpt-4.1',
+          isPinned: body.isPinned ?? false,
+          updatedAt: '2026-04-23T12:10:00.000Z'
+        });
+      }
+
+      if (url === '/api/conversations/root-conversation' && method === 'DELETE') {
+        return jsonResponse({
+          deletedIds: ['root-conversation', 'branch-conversation'],
+          deletedCount: 2
+        });
+      }
+
       if (url === '/api/conversations/branch-conversation' && method === 'GET') {
         return jsonResponse(conversationDetails['branch-conversation']);
+      }
+
+      if (url === '/api/conversations/branch-conversation' && method === 'PATCH') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          title?: string;
+          isPinned?: boolean;
+        };
+
+        return jsonResponse({
+          id: 'branch-conversation',
+          userId: 'user-1',
+          title: body.title ?? '架构探索 · Claude',
+          modelId: 'anthropic:claude-sonnet',
+          isPinned: body.isPinned ?? false,
+          updatedAt: '2026-04-23T12:11:00.000Z'
+        });
+      }
+
+      if (url === '/api/conversations/branch-conversation' && method === 'DELETE') {
+        return jsonResponse({
+          deletedIds: ['branch-conversation'],
+          deletedCount: 1
+        });
       }
 
       if (url === '/api/conversations/root-conversation/messages' && method === 'POST') {
@@ -201,6 +251,88 @@ describe('WorkspaceShell', () => {
     const historyButtons = screen.getAllByRole('button', { name: /查看会话/ });
     expect(historyButtons[0]).toHaveAccessibleName('查看会话 架构探索');
     expect(historyButtons[1]).toHaveAccessibleName('查看会话 架构探索 · Claude');
+  });
+
+  it('toggles pin state and moves the branch into the pinned section', async () => {
+    render(
+      <WorkspaceShell
+        currentUser={{
+          id: 'user-1',
+          email: 'alice@example.com'
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '置顶会话 架构探索' })).toBeVisible();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '置顶会话 架构探索' }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('置顶会话')).toBeVisible();
+    });
+
+    expect(screen.getByRole('button', { name: '取消置顶会话 架构探索' })).toBeVisible();
+  });
+
+  it('renames a branch from the history action menu', async () => {
+    render(
+      <WorkspaceShell
+        currentUser={{
+          id: 'user-1',
+          email: 'alice@example.com'
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '更多操作 架构探索' })).toBeVisible();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '更多操作 架构探索' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '重命名' }));
+
+    const renameInput = screen.getByLabelText('重命名会话 架构探索');
+    fireEvent.change(renameInput, {
+      target: {
+        value: '新的架构标题'
+      }
+    });
+    fireEvent.keyDown(renameInput, {
+      key: 'Enter',
+      code: 'Enter'
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '查看会话 新的架构标题' })).toBeVisible();
+    });
+  });
+
+  it('opens delete confirmation and resets to the empty state after deleting the selected tree', async () => {
+    render(
+      <WorkspaceShell
+        currentUser={{
+          id: 'user-1',
+          email: 'alice@example.com'
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '删除会话 架构探索' })).toBeVisible();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '删除会话 架构探索' }));
+    expect(screen.getByRole('dialog', { name: '删除会话' })).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: '开始对话' })).toBeVisible();
+    });
+
+    expect(screen.getByText('暂无历史会话')).toBeVisible();
   });
 
   it('opens and closes the full parameter panel from the top bar button', async () => {
@@ -410,6 +542,7 @@ describe('WorkspaceShell', () => {
             id: 'first-conversation',
             title: '帮我做一个重构方案',
             modelId: 'openai:gpt-4.1',
+            isPinned: false,
             sourceConversationId: null,
             updatedAt: '2026-04-23T12:30:00.000Z'
           },

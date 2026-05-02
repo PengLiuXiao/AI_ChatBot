@@ -38,6 +38,7 @@ const conversationList = [
     id: 'root-conversation',
     title: '架构探索',
     modelId: 'openai:gpt-4.1',
+    isPinned: false,
     sourceConversationId: null,
     updatedAt: '2026-04-23T10:00:00.000Z'
   },
@@ -45,6 +46,7 @@ const conversationList = [
     id: 'branch-conversation',
     title: '架构探索 · Claude',
     modelId: 'anthropic:claude-sonnet',
+    isPinned: false,
     sourceConversationId: 'root-conversation',
     updatedAt: '2026-04-23T09:30:00.000Z'
   }
@@ -56,6 +58,7 @@ const conversationDetails = {
     title: '架构探索',
     userId: 'user-1',
     modelId: 'openai:gpt-4.1',
+    isPinned: false,
     sourceConversationId: null,
     updatedAt: '2026-04-23T10:00:00.000Z',
     model: models[0],
@@ -78,6 +81,7 @@ const conversationDetails = {
     title: '架构探索 · Claude',
     userId: 'user-1',
     modelId: 'anthropic:claude-sonnet',
+    isPinned: false,
     sourceConversationId: 'root-conversation',
     updatedAt: '2026-04-23T09:30:00.000Z',
     model: models[1],
@@ -111,12 +115,71 @@ async function fulfillJson(route: Route, body: unknown, status = 200) {
 async function mockWorkspaceApi(page: Page) {
   await page.route('**/api/models', (route) => fulfillJson(route, models));
   await page.route('**/api/conversations', (route) => fulfillJson(route, conversationList));
-  await page.route('**/api/conversations/root-conversation', (route) =>
-    fulfillJson(route, conversationDetails['root-conversation'])
-  );
-  await page.route('**/api/conversations/branch-conversation', (route) =>
-    fulfillJson(route, conversationDetails['branch-conversation'])
-  );
+  await page.route('**/api/conversations/root-conversation', async (route) => {
+    const method = route.request().method();
+
+    if (method === 'GET') {
+      await fulfillJson(route, conversationDetails['root-conversation']);
+      return;
+    }
+
+    if (method === 'PATCH') {
+      const body = route.request().postDataJSON() as {
+        title?: string;
+        isPinned?: boolean;
+      };
+
+      await fulfillJson(route, {
+        id: 'root-conversation',
+        userId: 'user-1',
+        title: body.title ?? '架构探索',
+        modelId: 'openai:gpt-4.1',
+        isPinned: body.isPinned ?? false,
+        updatedAt: '2026-04-23T10:10:00.000Z'
+      });
+      return;
+    }
+
+    if (method === 'DELETE') {
+      await fulfillJson(route, {
+        deletedIds: ['root-conversation', 'branch-conversation'],
+        deletedCount: 2
+      });
+      return;
+    }
+  });
+  await page.route('**/api/conversations/branch-conversation', async (route) => {
+    const method = route.request().method();
+
+    if (method === 'GET') {
+      await fulfillJson(route, conversationDetails['branch-conversation']);
+      return;
+    }
+
+    if (method === 'PATCH') {
+      const body = route.request().postDataJSON() as {
+        title?: string;
+        isPinned?: boolean;
+      };
+
+      await fulfillJson(route, {
+        id: 'branch-conversation',
+        userId: 'user-1',
+        title: body.title ?? '架构探索 · Claude',
+        modelId: 'anthropic:claude-sonnet',
+        isPinned: body.isPinned ?? false,
+        updatedAt: '2026-04-23T10:11:00.000Z'
+      });
+      return;
+    }
+
+    if (method === 'DELETE') {
+      await fulfillJson(route, {
+        deletedIds: ['branch-conversation'],
+        deletedCount: 1
+      });
+    }
+  });
   await page.route('**/api/conversations/root-conversation/branch', (route) =>
     fulfillJson(
       route,
@@ -126,6 +189,7 @@ async function mockWorkspaceApi(page: Page) {
           title: '架构探索 · Claude Sonnet',
           userId: 'user-1',
           modelId: 'anthropic:claude-sonnet',
+          isPinned: false,
           sourceConversationId: 'root-conversation',
           updatedAt: '2026-04-23T11:30:00.000Z'
         },
@@ -186,6 +250,7 @@ async function mockEmptyWorkspaceApi(page: Page) {
         id: 'first-conversation',
         title: '帮我做一个首页重构方案',
         modelId: 'openai:gpt-4.1',
+        isPinned: false,
         sourceConversationId: null,
         updatedAt: '2026-04-23T12:00:00.000Z'
       },
@@ -261,6 +326,48 @@ test('user can register, log in, work in the branch-first workspace, and log out
   await expect(page).toHaveURL(/\/login$/);
 });
 
+test('user can pin, rename, and delete conversations from the history panel', async ({
+  page
+}) => {
+  await mockWorkspaceApi(page);
+  const uniqueEmail = `playwright-history-${Date.now()}@example.com`;
+
+  await page.goto('/register');
+  await page.getByLabel('电子邮箱').fill(uniqueEmail);
+  await page.getByLabel('密码').fill('password123');
+  await page.getByRole('button', { name: '注册' }).click();
+
+  await expect(page).toHaveURL(/\/login\?registered=1$/);
+
+  await page.getByLabel('电子邮箱').fill(uniqueEmail);
+  await page.getByLabel('密码').fill('password123');
+  await page.getByRole('button', { name: '登录' }).click();
+
+  await expect(page).toHaveURL(/\/workspace$/);
+
+  await expect(page.getByText('架构探索').first()).toBeVisible();
+
+  await page.getByRole('button', { name: '置顶会话 架构探索', exact: true }).click();
+  await expect(page.getByText('置顶会话').first()).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: '取消置顶会话 架构探索', exact: true })
+  ).toBeVisible();
+
+  await page.getByRole('button', { name: '更多操作 架构探索', exact: true }).click();
+  await page.getByRole('menuitem', { name: '重命名' }).click();
+  await page.getByLabel('重命名会话 架构探索', { exact: true }).fill('新的架构标题');
+  await page.getByLabel('重命名会话 架构探索', { exact: true }).press('Enter');
+
+  await expect(page.getByText('新的架构标题').first()).toBeVisible();
+
+  await page.getByRole('button', { name: '删除会话 新的架构标题', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '删除会话' })).toBeVisible();
+  await page.getByRole('button', { name: '确认删除' }).click();
+
+  await expect(page.getByRole('heading', { name: '开始对话' })).toBeVisible();
+  await expect(page.getByText('暂无历史会话')).toBeVisible();
+});
+
 test('user can open parameters and start the first conversation from an empty workspace', async ({
   page
 }) => {
@@ -282,7 +389,7 @@ test('user can open parameters and start the first conversation from an empty wo
   await expect(page).toHaveURL(/\/workspace$/);
   await expect(page.getByRole('heading', { name: '历史记录' })).toBeVisible();
   await expect(page.getByText('暂无历史会话')).toBeVisible();
-  await expect(page.getByRole('heading', { name: '开始第一条对话' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '开始对话' })).toBeVisible();
   await expect(page.getByRole('complementary', { name: '参数设置' })).toBeHidden();
 
   await page.getByRole('button', { name: 'GPT-4.1' }).click();
