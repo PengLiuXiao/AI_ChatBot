@@ -44,6 +44,20 @@ export function WorkspaceComposer({
   submitLabel = '发送消息',
   submitAriaLabel = submitLabel
 }: WorkspaceComposerProps) {
+  function handleKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== 'Enter' || event.shiftKey) {
+      return;
+    }
+
+    event.preventDefault();
+
+    if (isSending || value.trim().length === 0) {
+      return;
+    }
+
+    onSend();
+  }
+
   return (
     <div className={styles.composer}>
       {label ? <div className={styles.composerLabel}>{label}</div> : null}
@@ -54,6 +68,7 @@ export function WorkspaceComposer({
           placeholder={placeholder}
           value={value}
           onChange={(event) => onChange(event.target.value)}
+          onKeyDown={handleKeyDown}
         />
         <div className={styles.composerFooterBar}>
           <div className={styles.composerSubmitArea}>
