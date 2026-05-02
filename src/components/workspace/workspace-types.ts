@@ -26,6 +26,7 @@ export type WorkspaceConversationSummary = {
   id: string;
   title: string;
   modelId: string;
+  isPinned: boolean;
   sourceConversationId: string | null;
   updatedAt: string;
 };
@@ -51,6 +52,7 @@ export type WorkspaceBranch = {
   summary: string;
   parentId: string | null;
   modelId: string;
+  isPinned: boolean;
   modelProviderName: string;
   modelDisplayName: string;
   messages: WorkspaceMessage[];

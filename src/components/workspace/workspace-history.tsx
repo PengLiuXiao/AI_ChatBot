@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { WorkspaceBranch } from './workspace-types';
 import styles from './workspace-shell.module.css';
@@ -8,8 +8,12 @@ import styles from './workspace-shell.module.css';
 type WorkspaceHistoryProps = {
   branches: WorkspaceBranch[];
   selectedBranchId: string | null;
+  pendingBranchId: string | null;
   onSelectBranch: (branchId: string) => void;
   onCreateConversation: () => void;
+  onTogglePin: (branchId: string) => Promise<void>;
+  onRenameBranch: (branchId: string, title: string) => Promise<void>;
+  onRequestDelete: (branchId: string) => void;
 };
 
 function EmptyHistoryIcon() {
@@ -46,6 +50,42 @@ function EmptyHistoryIcon() {
           <stop offset="1" stopColor="#D4E4FF" />
         </linearGradient>
       </defs>
+    </svg>
+  );
+}
+
+function PinIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className={styles.historyActionIcon}>
+      <path
+        d="M14.5 3.5L20.5 9.5L17 10.8L13.2 14.6L14.5 18.5L13 20L9.1 16.1L6 19.2L4.8 18L7.9 14.9L4 11L5.5 9.5L9.4 10.8L13.2 7L14.5 3.5Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className={styles.historyActionIcon}>
+      <path
+        d="M5 7.5H19M9 7.5V5.5C9 4.95 9.45 4.5 10 4.5H14C14.55 4.5 15 4.95 15 5.5V7.5M8.5 10.5V17M12 10.5V17M15.5 10.5V17M6.5 7.5L7.3 18.2C7.38 19.23 8.24 20 9.27 20H14.73C15.76 20 16.62 19.23 16.7 18.2L17.5 7.5"
+        fill="none"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.8"
+      />
+    </svg>
+  );
+}
+
+function MoreIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className={styles.historyActionIcon}>
+      <circle cx="5.5" cy="12" r="1.6" fill="currentColor" />
+      <circle cx="12" cy="12" r="1.6" fill="currentColor" />
+      <circle cx="18.5" cy="12" r="1.6" fill="currentColor" />
     </svg>
   );
 }
@@ -125,11 +165,233 @@ function orderBranchesForTree(branches: WorkspaceBranch[]) {
 export function WorkspaceHistory({
   branches,
   selectedBranchId,
+  pendingBranchId,
   onSelectBranch,
-  onCreateConversation
+  onCreateConversation,
+  onTogglePin,
+  onRenameBranch,
+  onRequestDelete
 }: WorkspaceHistoryProps) {
-  const branchMap = new Map(branches.map((branch) => [branch.id, branch]));
-  const orderedBranches = orderBranchesForTree(branches);
+  const branchMap = useMemo(
+    () => new Map(branches.map((branch) => [branch.id, branch])),
+    [branches]
+  );
+  const pinnedBranches = useMemo(
+    () => orderBranchesForTree(branches.filter((branch) => branch.isPinned)),
+    [branches]
+  );
+  const regularBranches = useMemo(
+    () => orderBranchesForTree(branches.filter((branch) => !branch.isPinned)),
+    [branches]
+  );
+  const [menuBranchId, setMenuBranchId] = useState<string | null>(null);
+  const [editingBranchId, setEditingBranchId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState('');
+  const [renamingBranchId, setRenamingBranchId] = useState<string | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const renameInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!menuBranchId) {
+      return;
+    }
+
+    function handlePointerDown(event: MouseEvent) {
+      if (!menuRef.current?.contains(event.target as Node)) {
+        setMenuBranchId(null);
+      }
+    }
+
+    document.addEventListener('mousedown', handlePointerDown);
+
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, [menuBranchId]);
+
+  useEffect(() => {
+    if (editingBranchId) {
+      renameInputRef.current?.focus();
+      renameInputRef.current?.select();
+    }
+  }, [editingBranchId]);
+
+  async function commitRename(branch: WorkspaceBranch) {
+    if (renamingBranchId === branch.id) {
+      return;
+    }
+
+    const nextTitle = editingTitle.trim();
+
+    if (nextTitle.length === 0 || nextTitle === branch.title) {
+      setEditingBranchId(null);
+      setEditingTitle('');
+      return;
+    }
+
+    try {
+      setRenamingBranchId(branch.id);
+      await onRenameBranch(branch.id, nextTitle);
+      setEditingBranchId(null);
+      setEditingTitle('');
+    } catch {
+      // Keep the input open so the user can retry or adjust the title.
+    } finally {
+      setRenamingBranchId(null);
+    }
+  }
+
+  function renderHistoryBranch(branch: WorkspaceBranch) {
+    const depth = getBranchDepth(branch, branchMap);
+    const isSelected = branch.id === selectedBranchId;
+    const isEditing = branch.id === editingBranchId;
+    const isBusy = pendingBranchId === branch.id || renamingBranchId === branch.id;
+    const isMenuOpen = menuBranchId === branch.id;
+
+    return (
+      <div
+        key={branch.id}
+        data-depth={depth}
+        className={[
+          styles.historyRow,
+          isSelected ? styles.historyRowSelected : '',
+          branch.isPinned ? styles.historyRowPinned : '',
+          isMenuOpen ? styles.historyRowMenuOpen : ''
+        ].join(' ').trim()}
+        style={{ '--branch-depth': depth } as React.CSSProperties}
+      >
+        <button
+          type="button"
+          className={[styles.historyActionButton, styles.historyPinButton].join(' ').trim()}
+          aria-label={branch.isPinned ? `取消置顶会话 ${branch.title}` : `置顶会话 ${branch.title}`}
+          disabled={isBusy}
+          onClick={(event) => {
+            event.stopPropagation();
+            void onTogglePin(branch.id);
+          }}
+        >
+          <PinIcon />
+        </button>
+
+        <div className={styles.historyContentColumn}>
+          <div className={styles.historyMetaRow}>
+            <span className={styles.historyMeta}>{depth === 0 ? '根会话' : `分支 ${depth}`}</span>
+            <span className={styles.historyTimestamp}>{formatUpdatedAt(branch.updatedAt)}</span>
+          </div>
+
+          {isEditing ? (
+            <input
+              ref={renameInputRef}
+              type="text"
+              className={styles.historyRenameInput}
+              aria-label={`重命名会话 ${branch.title}`}
+              value={editingTitle}
+              disabled={renamingBranchId === branch.id}
+              onChange={(event) => setEditingTitle(event.target.value)}
+              onBlur={() => void commitRename(branch)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  setEditingBranchId(null);
+                  setEditingTitle('');
+                  return;
+                }
+
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  void commitRename(branch);
+                }
+              }}
+            />
+          ) : (
+            <button
+              type="button"
+              aria-label={`查看会话 ${branch.title}`}
+              data-depth={depth}
+              className={styles.historyButton}
+              onClick={() => onSelectBranch(branch.id)}
+            >
+              <span className={styles.historyButtonInner}>
+                <span className={styles.historyItemTitle}>{branch.title}</span>
+                <span className={styles.historyItemSummary}>{branch.summary}</span>
+                <span className={styles.historyFootnote}>
+                  {branch.modelProviderName} · {branch.modelDisplayName}
+                </span>
+              </span>
+            </button>
+          )}
+        </div>
+
+        <div ref={isMenuOpen ? menuRef : null} className={styles.historyActions}>
+          <button
+            type="button"
+            className={[styles.historyActionButton, styles.historyTrashButton].join(' ').trim()}
+            aria-label={`删除会话 ${branch.title}`}
+            disabled={isBusy}
+            onClick={(event) => {
+              event.stopPropagation();
+              setMenuBranchId(null);
+              onRequestDelete(branch.id);
+            }}
+          >
+            <TrashIcon />
+          </button>
+
+          <div className={styles.historyMenuWrap}>
+            <button
+              type="button"
+              className={[styles.historyActionButton, styles.historyMenuButton].join(' ').trim()}
+              aria-label={`更多操作 ${branch.title}`}
+              disabled={isBusy}
+              onClick={(event) => {
+                event.stopPropagation();
+                setMenuBranchId((current) => (current === branch.id ? null : branch.id));
+              }}
+            >
+              <MoreIcon />
+            </button>
+
+            {isMenuOpen ? (
+              <div className={styles.historyMenu} role="menu" aria-label={`会话操作 ${branch.title}`}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.historyMenuItem}
+                  onClick={() => {
+                    setEditingBranchId(branch.id);
+                    setEditingTitle(branch.title);
+                    setMenuBranchId(null);
+                  }}
+                >
+                  重命名
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.historyMenuItem}
+                  onClick={() => {
+                    setMenuBranchId(null);
+                    void onTogglePin(branch.id);
+                  }}
+                >
+                  {branch.isPinned ? '取消置顶' : '置顶会话'}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={[styles.historyMenuItem, styles.historyMenuItemDanger].join(' ').trim()}
+                  onClick={() => {
+                    setMenuBranchId(null);
+                    onRequestDelete(branch.id);
+                  }}
+                >
+                  删除
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <aside className={[styles.surface, styles.history].join(' ').trim()}>
@@ -146,47 +408,35 @@ export function WorkspaceHistory({
       </div>
 
       <div className={styles.historyList}>
-        {orderedBranches.length === 0 ? (
+        {branches.length === 0 ? (
           <div className={styles.historyEmpty}>
             <EmptyHistoryIcon />
             <div className={styles.historyItemTitle}>暂无历史会话</div>
             <p className={styles.historyEmptyCopy}>开始新对话，历史记录将在这里显示</p>
           </div>
-        ) : null}
+        ) : (
+          <>
+            {pinnedBranches.length > 0 ? (
+              <section className={styles.historySection} aria-label="置顶会话">
+                <div className={styles.historySectionTitle}>置顶会话</div>
+                <div className={styles.historySectionList}>
+                  {pinnedBranches.map((branch) => renderHistoryBranch(branch))}
+                </div>
+              </section>
+            ) : null}
 
-        {orderedBranches.map((branch) => {
-          const depth = getBranchDepth(branch, branchMap);
-          const isSelected = branch.id === selectedBranchId;
-
-          return (
-            <button
-              key={branch.id}
-              type="button"
-              aria-label={`查看会话 ${branch.title}`}
-              data-depth={depth}
-              className={[
-                styles.historyButton,
-                isSelected ? styles.historyButtonSelected : ''
-              ].join(' ').trim()}
-              style={{ '--branch-depth': depth } as React.CSSProperties}
-              onClick={() => onSelectBranch(branch.id)}
-            >
-              <span className={styles.historyButtonInner}>
-                <span className={styles.historyMetaRow}>
-                  <span className={styles.historyMeta}>
-                    {depth === 0 ? '根会话' : `分支 ${depth}`}
-                  </span>
-                  <span className={styles.historyTimestamp}>{formatUpdatedAt(branch.updatedAt)}</span>
-                </span>
-                <span className={styles.historyItemTitle}>{branch.title}</span>
-                <span className={styles.historyItemSummary}>{branch.summary}</span>
-                <span className={styles.historyFootnote}>
-                  {branch.modelProviderName} · {branch.modelDisplayName}
-                </span>
-              </span>
-            </button>
-          );
-        })}
+            {regularBranches.length > 0 ? (
+              <section className={styles.historySection} aria-label="普通会话">
+                {pinnedBranches.length > 0 ? (
+                  <div className={styles.historySectionTitle}>普通会话</div>
+                ) : null}
+                <div className={styles.historySectionList}>
+                  {regularBranches.map((branch) => renderHistoryBranch(branch))}
+                </div>
+              </section>
+            ) : null}
+          </>
+        )}
       </div>
     </aside>
   );

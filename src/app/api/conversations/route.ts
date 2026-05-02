@@ -23,9 +23,14 @@ export async function GET(request: Request) {
       where: {
         userId: user.id
       },
-      orderBy: {
-        updatedAt: 'desc'
-      }
+      orderBy: [
+        {
+          isPinned: 'desc'
+        },
+        {
+          updatedAt: 'desc'
+        }
+      ]
     });
     const availableConversations = conversations.filter((conversation) => {
       const catalogModel = findModelById(conversation.modelId);

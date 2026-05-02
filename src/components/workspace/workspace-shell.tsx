@@ -27,6 +27,11 @@ type WorkspaceShellProps = {
   currentUser: SessionUser;
 };
 
+type DeleteConversationResponse = {
+  deletedIds: string[];
+  deletedCount: number;
+};
+
 function GearIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" className={styles.topbarButtonIcon}>
@@ -100,6 +105,8 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
   const [isSending, setIsSending] = useState(false);
   const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [isModelPickerOpen, setIsModelPickerOpen] = useState(false);
+  const [pendingHistoryActionId, setPendingHistoryActionId] = useState<string | null>(null);
+  const [deleteTargetBranchId, setDeleteTargetBranchId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [viewportWidth, setViewportWidth] = useState<number>(1600);
   const refreshRequestIdRef = useRef(0);
@@ -221,6 +228,7 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
           summary: '先选模型、写下你的问题，然后开始第一条实验对话。',
           parentId: null,
           modelId: draftModel.id,
+          isPinned: false,
           modelProviderName: draftModel.providerName,
           modelDisplayName: draftModel.displayName,
           messages: [],
@@ -229,14 +237,19 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
         }
       : null;
   const activePanelBranch = selectedBranch ?? draftBranch;
+  const deleteTargetBranch =
+    branches.find((branch) => branch.id === deleteTargetBranchId) ?? null;
   const isDesktop = viewportWidth > 1100;
-  const orderedBranches = useMemo(
+
+  const currentDraftState = useMemo(
     () =>
-      [...branches].sort(
-        (left, right) =>
-          new Date(right.updatedAt).getTime() - new Date(left.updatedAt).getTime()
-      ),
-    [branches]
+      selectedBranch
+        ? {
+            modelId: selectedBranch.modelId,
+            parameters: { ...selectedBranch.parameters }
+          }
+        : null,
+    [selectedBranch]
   );
 
   function handleParametersChange(nextParameters: WorkspaceParameters) {
@@ -255,6 +268,139 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
           : branch
       )
     );
+  }
+
+  async function handleTogglePin(branchId: string) {
+    const targetBranch = branches.find((branch) => branch.id === branchId);
+
+    if (!targetBranch) {
+      return;
+    }
+
+    try {
+      setPendingHistoryActionId(branchId);
+      setErrorMessage(null);
+
+      const response = await fetchJson<{
+        id: string;
+        title: string;
+        isPinned: boolean;
+        updatedAt: string;
+      }>(`/api/conversations/${branchId}`, {
+        method: 'PATCH',
+        headers: {
+          'content-type': 'application/json'
+        },
+        body: JSON.stringify({
+          isPinned: !targetBranch.isPinned
+        })
+      });
+
+      setBranches((currentBranches) =>
+        currentBranches.map((branch) =>
+          branch.id === branchId
+            ? {
+                ...branch,
+                isPinned: response.isPinned,
+                updatedAt: response.updatedAt ?? branch.updatedAt
+              }
+            : branch
+        )
+      );
+    } catch (error) {
+      setErrorMessage('置顶状态更新失败，请稍后重试。');
+      throw error;
+    } finally {
+      setPendingHistoryActionId(null);
+    }
+  }
+
+  async function handleRenameBranch(branchId: string, title: string) {
+    try {
+      setPendingHistoryActionId(branchId);
+      setErrorMessage(null);
+
+      const response = await fetchJson<{
+        id: string;
+        title: string;
+        isPinned: boolean;
+        updatedAt: string;
+      }>(`/api/conversations/${branchId}`, {
+        method: 'PATCH',
+        headers: {
+          'content-type': 'application/json'
+        },
+        body: JSON.stringify({
+          title
+        })
+      });
+
+      setBranches((currentBranches) =>
+        currentBranches.map((branch) =>
+          branch.id === branchId
+            ? {
+                ...branch,
+                title: response.title,
+                isPinned: response.isPinned,
+                updatedAt: response.updatedAt ?? branch.updatedAt
+              }
+            : branch
+        )
+      );
+    } catch (error) {
+      setErrorMessage('会话重命名失败，请稍后重试。');
+      throw error;
+    } finally {
+      setPendingHistoryActionId(null);
+    }
+  }
+
+  function handleRequestDelete(branchId: string) {
+    setDeleteTargetBranchId(branchId);
+    setIsModelPickerOpen(false);
+    setIsPanelOpen(false);
+  }
+
+  async function handleConfirmDelete() {
+    if (!deleteTargetBranch) {
+      return;
+    }
+
+    try {
+      setPendingHistoryActionId(deleteTargetBranch.id);
+      setErrorMessage(null);
+
+      const response = await fetchJson<DeleteConversationResponse>(
+        `/api/conversations/${deleteTargetBranch.id}`,
+        {
+          method: 'DELETE'
+        }
+      );
+      const deletedIds = new Set(response.deletedIds);
+      const shouldResetWorkspace =
+        selectedBranchId !== null && deletedIds.has(selectedBranchId);
+
+      setBranches((currentBranches) =>
+        currentBranches.filter((branch) => !deletedIds.has(branch.id))
+      );
+
+      if (shouldResetWorkspace) {
+        setSelectedBranchId(null);
+        setComposerValue('');
+        setDraftModelId(currentDraftState?.modelId ?? deleteTargetBranch.modelId);
+        setDraftParameters(
+          currentDraftState?.parameters ?? { ...deleteTargetBranch.parameters }
+        );
+        setIsPanelOpen(false);
+      }
+
+      setDeleteTargetBranchId(null);
+    } catch (error) {
+      setErrorMessage('删除会话失败，请稍后重试。');
+      throw error;
+    } finally {
+      setPendingHistoryActionId(null);
+    }
   }
 
   async function handleSelectModel(modelId: string) {
@@ -376,6 +522,7 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
           summary: draftBranch?.summary ?? '第一条实验对话',
           parentId: createdConversation.sourceConversationId,
           modelId: createdConversation.modelId,
+          isPinned: false,
           modelProviderName: draftModel.providerName,
           modelDisplayName: draftModel.displayName,
           messages: [],
@@ -573,10 +720,14 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
 
         <section className={styles.main}>
           <WorkspaceHistory
-            branches={orderedBranches}
+            branches={branches}
             selectedBranchId={selectedBranch?.id ?? null}
+            pendingBranchId={pendingHistoryActionId}
             onSelectBranch={setSelectedBranchId}
             onCreateConversation={handleCreateConversation}
+            onTogglePin={handleTogglePin}
+            onRenameBranch={handleRenameBranch}
+            onRequestDelete={handleRequestDelete}
           />
 
           <section className={[styles.surface, styles.workspace].join(' ').trim()}>
@@ -621,6 +772,44 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
             onClose={() => setIsPanelOpen(false)}
             onChangeParameters={handleParametersChange}
           />
+        ) : null}
+
+        {deleteTargetBranch ? (
+          <div className={styles.confirmDialogBackdrop}>
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="delete-conversation-title"
+              className={styles.confirmDialog}
+            >
+              <div className={styles.confirmDialogBody}>
+                <h3 id="delete-conversation-title" className={styles.confirmDialogTitle}>
+                  删除会话
+                </h3>
+                <p className={styles.confirmDialogCopy}>
+                  将删除当前会话及其所有子会话，此操作不可恢复。
+                </p>
+                <div className={styles.confirmDialogTarget}>{deleteTargetBranch.title}</div>
+              </div>
+              <div className={styles.confirmDialogActions}>
+                <button
+                  type="button"
+                  className={styles.outlineButton}
+                  onClick={() => setDeleteTargetBranchId(null)}
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className={styles.dangerButton}
+                  disabled={pendingHistoryActionId === deleteTargetBranch.id}
+                  onClick={() => void handleConfirmDelete()}
+                >
+                  确认删除
+                </button>
+              </div>
+            </div>
+          </div>
         ) : null}
       </div>
       <div className={styles.floatingAvatar}>{currentUser.email.slice(0, 1).toUpperCase()}</div>
