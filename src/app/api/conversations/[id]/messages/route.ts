@@ -4,12 +4,13 @@ import { z } from 'zod';
 import { getSessionUserFromRequest } from '@/lib/auth/current-user';
 import { prisma } from '@/lib/db';
 import { mergeParameters, type ParameterSnapshot } from '@/lib/parameters';
-import { sendMessage } from '@/domain/message/send-message-service';
+import { sendMessage, sendMessageStream } from '@/domain/message/send-message-service';
 import { HttpSendMessageGateway } from '@/modules/gateway/http-gateway';
 import { findModelById, isModelConfigured } from '@/modules/model/catalog';
 
 const messageSchema = z.object({
   content: z.string().trim().min(1),
+  stream: z.boolean().optional(),
   parameters: z
     .object({
       systemPrompt: z.string(),
@@ -40,6 +41,20 @@ function mapGatewayErrorCode(error: unknown): 'MODEL_TIMEOUT' | 'MODEL_UNAVAILAB
   }
 
   return 'MODEL_UNAVAILABLE';
+}
+
+const encoder = new TextEncoder();
+
+function encodeSse(event: string, data: unknown) {
+  return encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+}
+
+function toWorkspaceMessage(message: { id: string; role: string; content: string }) {
+  return {
+    id: message.id,
+    role: message.role,
+    content: message.content
+  };
 }
 
 export async function POST(request: Request, { params }: RouteContext) {
@@ -85,6 +100,71 @@ export async function POST(request: Request, { params }: RouteContext) {
       conversation.model.defaultParameters as ParameterSnapshot,
       parsed.data.parameters ?? {}
     );
+
+    const shouldStream =
+      parsed.data.stream === true ||
+      request.headers.get('accept')?.includes('text/event-stream') === true;
+
+    if (shouldStream) {
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          try {
+            for await (const event of sendMessageStream(
+              {
+                conversationId: conversation.id,
+                content: parsed.data.content,
+                parameters: parameterSnapshot
+              },
+              {
+                prisma,
+                gateway: new HttpSendMessageGateway(prisma)
+              }
+            )) {
+              if (event.type === 'user_message') {
+                controller.enqueue(
+                  encodeSse('user_message', {
+                    message: toWorkspaceMessage(event.message)
+                  })
+                );
+                continue;
+              }
+
+              if (event.type === 'assistant_delta') {
+                controller.enqueue(
+                  encodeSse('assistant_delta', {
+                    delta: event.delta
+                  })
+                );
+                continue;
+              }
+
+              controller.enqueue(
+                encodeSse('assistant_done', {
+                  message: toWorkspaceMessage(event.message)
+                })
+              );
+            }
+          } catch (error) {
+            controller.enqueue(
+              encodeSse('error', {
+                error: mapGatewayErrorCode(error)
+              })
+            );
+          } finally {
+            controller.close();
+          }
+        }
+      });
+
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          'content-type': 'text/event-stream; charset=utf-8',
+          'cache-control': 'no-cache, no-transform',
+          connection: 'keep-alive'
+        }
+      });
+    }
 
     let result;
     try {

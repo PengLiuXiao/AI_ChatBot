@@ -17,6 +17,7 @@ const databaseUrl = `file:${dbPath}`;
 
 let prisma: PrismaClient;
 let messageRoute: typeof import('@/app/api/conversations/[id]/messages/route');
+const encoder = new TextEncoder();
 
 async function seedModelInfo(
   id: string,
@@ -46,6 +47,25 @@ async function seedModelInfo(
       }
     }
   });
+}
+
+function providerStreamResponse(chunks: string[]) {
+  return new Response(
+    new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) {
+          controller.enqueue(encoder.encode(chunk));
+        }
+        controller.close();
+      }
+    }),
+    {
+      status: 200,
+      headers: {
+        'content-type': 'text/event-stream'
+      }
+    }
+  );
 }
 
 beforeAll(async () => {
@@ -315,5 +335,88 @@ describe('/api/conversations/[id]/messages', () => {
 
     expect(requestLog?.requestStatus).toBe('success');
     expect(requestLog?.userId).toBe(user.id);
+  });
+
+  it('streams the user message, assistant deltas, and final persisted assistant message', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'openai-test-key');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        providerStreamResponse([
+          'data: {"choices":[{"delta":{"content":"流式"}}]}\n\n',
+          'data: {"choices":[{"delta":{"content":"回复"}}]}\n\n',
+          'data: [DONE]\n\n'
+        ])
+      )
+    );
+
+    const user = await prisma.user.create({
+      data: {
+        email: 'route-message-stream@test.com',
+        passwordHash: 'hashed-password'
+      }
+    });
+    mockGetSessionUserFromRequest.mockResolvedValue({
+      id: user.id,
+      email: user.email
+    });
+
+    const model = await seedModelInfo(
+      'openai:gpt-4.1',
+      'openai',
+      'OpenAI',
+      'GPT-4.1',
+      'GPT-4.1'
+    );
+
+    const conversation = await prisma.conversation.create({
+      data: {
+        userId: user.id,
+        title: '流式消息路由',
+        modelId: model.id
+      }
+    });
+
+    const response = await messageRoute.POST(
+      new Request(`http://localhost/api/conversations/${conversation.id}/messages`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          accept: 'text/event-stream'
+        },
+        body: JSON.stringify({
+          content: '请流式回复。',
+          stream: true
+        })
+      }),
+      {
+        params: Promise.resolve({
+          id: conversation.id
+        })
+      }
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toContain('text/event-stream');
+
+    const body = await response.text();
+    expect(body).toContain('event: user_message');
+    expect(body).toContain('event: assistant_delta');
+    expect(body).toContain('流式');
+    expect(body).toContain('回复');
+    expect(body).toContain('event: assistant_done');
+
+    const persistedMessages = await prisma.message.findMany({
+      where: {
+        conversationId: conversation.id
+      },
+      orderBy: {
+        createdAt: 'asc'
+      }
+    });
+
+    expect(persistedMessages).toHaveLength(2);
+    expect(persistedMessages[0].content).toBe('请流式回复。');
+    expect(persistedMessages[1].content).toBe('流式回复');
   });
 });

@@ -50,4 +50,24 @@ describe('WorkspaceChatView', () => {
     expect(within(messageList).getByRole('list')).toBeVisible();
     expect(messageList).not.toHaveTextContent('**');
   });
+
+  it('renders a loading indicator for a streaming assistant message before content arrives', () => {
+    const streamingMessage = {
+      id: 'streaming-assistant-message',
+      role: 'assistant' as const,
+      content: '',
+      status: 'streaming' as const
+    };
+
+    render(
+      <WorkspaceChatView
+        branch={{
+          ...branch,
+          messages: [branch.messages[0], streamingMessage]
+        }}
+      />
+    );
+
+    expect(screen.getByLabelText('正在生成回答')).toBeVisible();
+  });
 });

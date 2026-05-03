@@ -27,6 +27,24 @@ export type MessageRouteResponse = {
   assistantMessage: WorkspaceMessage;
 };
 
+export type MessageStreamEvent =
+  | {
+      type: 'user_message';
+      message: WorkspaceMessage;
+    }
+  | {
+      type: 'assistant_delta';
+      delta: string;
+    }
+  | {
+      type: 'assistant_done';
+      message: WorkspaceMessage;
+    }
+  | {
+      type: 'error';
+      error: string;
+    };
+
 export class ApiRequestError extends Error {
   readonly status: number;
   readonly code: string | null;
@@ -56,6 +74,142 @@ export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> 
   }
 
   return response.json() as Promise<T>;
+}
+
+function parseSseFrame(frame: string): MessageStreamEvent | null {
+  let event = 'message';
+  const dataLines: string[] = [];
+
+  for (const rawLine of frame.split(/\r?\n/)) {
+    const line = rawLine.trimEnd();
+
+    if (line.startsWith('event:')) {
+      event = line.slice('event:'.length).trim();
+      continue;
+    }
+
+    if (line.startsWith('data:')) {
+      dataLines.push(line.slice('data:'.length).trimStart());
+    }
+  }
+
+  if (dataLines.length === 0) {
+    return null;
+  }
+
+  const data = JSON.parse(dataLines.join('\n')) as Record<string, unknown>;
+
+  if (event === 'user_message' && data.message) {
+    return {
+      type: 'user_message',
+      message: data.message as WorkspaceMessage
+    };
+  }
+
+  if (event === 'assistant_delta' && typeof data.delta === 'string') {
+    return {
+      type: 'assistant_delta',
+      delta: data.delta
+    };
+  }
+
+  if (event === 'assistant_done' && data.message) {
+    return {
+      type: 'assistant_done',
+      message: data.message as WorkspaceMessage
+    };
+  }
+
+  if (event === 'error') {
+    return {
+      type: 'error',
+      error: typeof data.error === 'string' ? data.error : 'MODEL_UNAVAILABLE'
+    };
+  }
+
+  return null;
+}
+
+export async function streamConversationMessage(
+  url: string,
+  body: {
+    content: string;
+    parameters?: Partial<WorkspaceBranch['parameters']>;
+  },
+  onEvent: (event: MessageStreamEvent) => void
+) {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'text/event-stream'
+    },
+    body: JSON.stringify({
+      ...body,
+      stream: true
+    })
+  });
+
+  if (!response.ok) {
+    let errorCode: string | null = null;
+
+    try {
+      const errorBody = (await response.json()) as ApiErrorResponse;
+      errorCode = typeof errorBody.error === 'string' ? errorBody.error : null;
+    } catch {
+      errorCode = null;
+    }
+
+    throw new ApiRequestError(response.status, errorCode);
+  }
+
+  if (!response.body) {
+    throw new ApiRequestError(503, 'MODEL_UNAVAILABLE');
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+
+    if (done) {
+      break;
+    }
+
+    buffer += decoder.decode(value, { stream: true });
+    const frames = buffer.split(/\n\n/);
+    buffer = frames.pop() ?? '';
+
+    for (const frame of frames) {
+      const parsedEvent = parseSseFrame(frame.trim());
+
+      if (!parsedEvent) {
+        continue;
+      }
+
+      onEvent(parsedEvent);
+
+      if (parsedEvent.type === 'error') {
+        throw new ApiRequestError(503, parsedEvent.error);
+      }
+    }
+  }
+
+  buffer += decoder.decode();
+
+  if (buffer.trim()) {
+    const parsedEvent = parseSseFrame(buffer.trim());
+
+    if (parsedEvent) {
+      onEvent(parsedEvent);
+
+      if (parsedEvent.type === 'error') {
+        throw new ApiRequestError(503, parsedEvent.error);
+      }
+    }
+  }
 }
 
 function createSummary(messages: WorkspaceMessage[], fallbackTitle: string) {

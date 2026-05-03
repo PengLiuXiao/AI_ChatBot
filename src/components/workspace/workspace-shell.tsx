@@ -10,7 +10,7 @@ import {
   fetchJson,
   hasApiErrorCode,
   loadWorkspaceData,
-  type MessageRouteResponse
+  streamConversationMessage
 } from './workspace-client';
 import { WorkspaceChatView } from './workspace-chat-view';
 import { WorkspaceComposer } from './workspace-composer';
@@ -31,6 +31,20 @@ type DeleteConversationResponse = {
   deletedIds: string[];
   deletedCount: number;
 };
+
+function createTemporaryMessageId(prefix: string) {
+  return `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+function getSendErrorMessage(error: unknown) {
+  return hasApiErrorCode(error, 'MODEL_NOT_CONFIGURED')
+    ? '当前模型未配置，请切换到已配置模型或补充环境变量。'
+    : hasApiErrorCode(error, 'INVALID_INPUT')
+      ? '请先输入你的问题，再开始第一条对话。'
+      : hasApiErrorCode(error, 'MODEL_TIMEOUT')
+        ? '模型响应超时，请稍后重试。'
+        : '发送失败，请稍后重试。';
+}
 
 function GearIcon() {
   return (
@@ -480,15 +494,32 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
   }
 
   async function handleSendMessage() {
-    if (composerValue.trim().length === 0) {
+    const trimmedContent = composerValue.trim();
+
+    if (trimmedContent.length === 0) {
       return;
     }
+
+    const temporaryUserMessage = {
+      id: createTemporaryMessageId('temp-user'),
+      role: 'user' as const,
+      content: trimmedContent,
+      status: 'complete' as const
+    };
+    const temporaryAssistantMessage = {
+      id: createTemporaryMessageId('temp-assistant'),
+      role: 'assistant' as const,
+      content: '',
+      status: 'streaming' as const
+    };
+    let targetBranchId = selectedBranch?.id ?? null;
+    let didStageOptimisticMessage = false;
 
     try {
       setIsSending(true);
       setErrorMessage(null);
+      setComposerValue('');
 
-      const trimmedContent = composerValue.trim();
       let activeConversationId = selectedBranch?.id ?? null;
       let nextSelectedBranch = selectedBranch;
 
@@ -531,21 +562,8 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
         };
       }
 
-      const response = await fetchJson<MessageRouteResponse>(
-        `/api/conversations/${activeConversationId}/messages`,
-        {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json'
-          },
-          body: JSON.stringify({
-            content: trimmedContent,
-            parameters: nextSelectedBranch?.parameters ?? effectiveDraftParameters ?? undefined
-          })
-        }
-      );
-
       const nextTimestamp = new Date().toISOString();
+      targetBranchId = activeConversationId;
 
       if (selectedBranch) {
         setBranches((currentBranches) =>
@@ -556,14 +574,14 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
 
             const nextMessages = [
               ...branch.messages,
-              response.userMessage,
-              response.assistantMessage
+              temporaryUserMessage,
+              temporaryAssistantMessage
             ];
 
             return {
               ...branch,
               messages: nextMessages,
-              summary: response.assistantMessage.content.slice(0, 72),
+              summary: trimmedContent.slice(0, 72),
               updatedAt: nextTimestamp
             };
           })
@@ -571,8 +589,8 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
       } else if (nextSelectedBranch) {
         const createdBranch: WorkspaceBranch = {
           ...nextSelectedBranch,
-          messages: [response.userMessage, response.assistantMessage],
-          summary: response.assistantMessage.content.slice(0, 72),
+          messages: [temporaryUserMessage, temporaryAssistantMessage],
+          summary: trimmedContent.slice(0, 72),
           updatedAt: nextTimestamp
         };
 
@@ -585,15 +603,115 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
         setDraftParameters(null);
       }
 
-      setComposerValue('');
-    } catch (error) {
-      setErrorMessage(
-        hasApiErrorCode(error, 'MODEL_NOT_CONFIGURED')
-          ? '当前模型未配置，请切换到已配置模型或补充环境变量。'
-          : hasApiErrorCode(error, 'INVALID_INPUT')
-            ? '请先输入你的问题，再开始第一条对话。'
-          : '发送失败，请稍后重试。'
+      didStageOptimisticMessage = true;
+
+      await streamConversationMessage(
+        `/api/conversations/${activeConversationId}/messages`,
+        {
+          content: trimmedContent,
+          parameters: nextSelectedBranch?.parameters ?? effectiveDraftParameters ?? undefined
+        },
+        (event) => {
+          if (!targetBranchId) {
+            return;
+          }
+
+          if (event.type === 'user_message') {
+            setBranches((currentBranches) =>
+              currentBranches.map((branch) =>
+                branch.id === targetBranchId
+                  ? {
+                      ...branch,
+                      messages: branch.messages.map((message) =>
+                        message.id === temporaryUserMessage.id
+                          ? {
+                              ...event.message,
+                              status: 'complete'
+                            }
+                          : message
+                      )
+                    }
+                  : branch
+              )
+            );
+            return;
+          }
+
+          if (event.type === 'assistant_delta') {
+            setBranches((currentBranches) =>
+              currentBranches.map((branch) =>
+                branch.id === targetBranchId
+                  ? {
+                      ...branch,
+                      messages: branch.messages.map((message) =>
+                        message.id === temporaryAssistantMessage.id
+                          ? {
+                              ...message,
+                              content: `${message.content}${event.delta}`,
+                              status: 'streaming'
+                            }
+                          : message
+                      )
+                    }
+                  : branch
+              )
+            );
+            return;
+          }
+
+          if (event.type === 'assistant_done') {
+            const doneTimestamp = new Date().toISOString();
+
+            setBranches((currentBranches) =>
+              currentBranches.map((branch) =>
+                branch.id === targetBranchId
+                  ? {
+                      ...branch,
+                      messages: branch.messages.map((message) =>
+                        message.id === temporaryAssistantMessage.id
+                          ? {
+                              ...event.message,
+                              status: 'complete'
+                            }
+                          : message
+                      ),
+                      summary: event.message.content.slice(0, 72),
+                      updatedAt: doneTimestamp
+                    }
+                  : branch
+              )
+            );
+            return;
+          }
+
+          setErrorMessage(getSendErrorMessage(new Error(event.error)));
+        }
       );
+    } catch (error) {
+      if (!didStageOptimisticMessage) {
+        setComposerValue(trimmedContent);
+      } else if (targetBranchId) {
+        setBranches((currentBranches) =>
+          currentBranches.map((branch) =>
+            branch.id === targetBranchId
+              ? {
+                  ...branch,
+                  messages: branch.messages.map((message) =>
+                    message.id === temporaryAssistantMessage.id
+                      ? {
+                          ...message,
+                          content: '生成失败，请稍后重试。',
+                          status: 'error'
+                        }
+                      : message
+                  )
+                }
+              : branch
+          )
+        );
+      }
+
+      setErrorMessage(getSendErrorMessage(error));
     } finally {
       setIsSending(false);
     }
