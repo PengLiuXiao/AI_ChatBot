@@ -2,6 +2,7 @@ export type WorkspaceMessage = {
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
+  status?: 'complete' | 'streaming' | 'error';
 };
 
 export type WorkspaceParameters = {

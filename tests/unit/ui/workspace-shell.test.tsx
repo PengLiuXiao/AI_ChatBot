@@ -22,6 +22,7 @@ vi.mock('next/navigation', () => ({
 import { WorkspaceShell } from '@/components/workspace/workspace-shell';
 
 const fetchMock = vi.fn();
+const encoder = new TextEncoder();
 
 const models = [
   {
@@ -136,6 +137,60 @@ function jsonResponse(body: unknown, status = 200) {
   );
 }
 
+function encodeSseEvent(event: string, data: unknown) {
+  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+}
+
+function messageStreamResponse(
+  userMessage: { id: string; role: 'user'; content: string },
+  assistantMessage: { id: string; role: 'assistant'; content: string }
+) {
+  return Promise.resolve(
+    new Response(
+      [
+        encodeSseEvent('user_message', { message: userMessage }),
+        encodeSseEvent('assistant_delta', { delta: assistantMessage.content }),
+        encodeSseEvent('assistant_done', { message: assistantMessage })
+      ].join(''),
+      {
+        status: 200,
+        headers: {
+          'content-type': 'text/event-stream'
+        }
+      }
+    )
+  );
+}
+
+function deferredMessageStreamResponse() {
+  let controller: ReadableStreamDefaultController<Uint8Array> | null = null;
+  const response = Promise.resolve(
+    new Response(
+      new ReadableStream<Uint8Array>({
+        start(nextController) {
+          controller = nextController;
+        }
+      }),
+      {
+        status: 200,
+        headers: {
+          'content-type': 'text/event-stream'
+        }
+      }
+    )
+  );
+
+  return {
+    response,
+    enqueue(event: string, data: unknown) {
+      controller?.enqueue(encoder.encode(encodeSseEvent(event, data)));
+    },
+    close() {
+      controller?.close();
+    }
+  };
+}
+
 describe('WorkspaceShell', () => {
   beforeEach(() => {
     fetchMock.mockReset();
@@ -211,18 +266,18 @@ describe('WorkspaceShell', () => {
       }
 
       if (url === '/api/conversations/root-conversation/messages' && method === 'POST') {
-        return jsonResponse({
-          userMessage: {
+        return messageStreamResponse(
+          {
             id: 'new-user-message',
             role: 'user',
             content: '请帮我继续总结。'
           },
-          assistantMessage: {
+          {
             id: 'new-assistant-message',
             role: 'assistant',
             content: '这是新的助手回复。'
           }
-        }, 201);
+        );
       }
 
       if (url === '/api/conversations' && method === 'POST') {
@@ -240,20 +295,17 @@ describe('WorkspaceShell', () => {
       }
 
       if (url === '/api/conversations/new-root-conversation/messages' && method === 'POST') {
-        return jsonResponse(
+        return messageStreamResponse(
           {
-            userMessage: {
-              id: 'new-root-user-message',
-              role: 'user',
-              content: '新的独立问题'
-            },
-            assistantMessage: {
-              id: 'new-root-assistant-message',
-              role: 'assistant',
-              content: '这是新独立会话的回复。'
-            }
+            id: 'new-root-user-message',
+            role: 'user',
+            content: '新的独立问题'
           },
-          201
+          {
+            id: 'new-root-assistant-message',
+            role: 'assistant',
+            content: '这是新独立会话的回复。'
+          }
         );
       }
 
@@ -536,6 +588,75 @@ describe('WorkspaceShell', () => {
     });
   });
 
+  it('clears the composer immediately and shows an assistant loading state while streaming', async () => {
+    const messageStream = deferredMessageStreamResponse();
+    const baseFetchImplementation = fetchMock.getMockImplementation();
+
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+
+      if (url === '/api/conversations/root-conversation/messages' && method === 'POST') {
+        return messageStream.response;
+      }
+
+      return baseFetchImplementation?.(input, init);
+    });
+
+    render(
+      <WorkspaceShell
+        currentUser={{
+          id: 'user-1',
+          email: 'alice@example.com'
+        }}
+      />
+    );
+
+    const composer = await screen.findByLabelText('消息输入框');
+
+    fireEvent.change(composer, {
+      target: {
+        value: '请帮我继续总结。'
+      }
+    });
+    fireEvent.keyDown(composer, {
+      key: 'Enter',
+      code: 'Enter'
+    });
+
+    await waitFor(() => {
+      expect(composer).toHaveValue('');
+    });
+    expect(within(screen.getByLabelText('消息列表')).getByText('请帮我继续总结。')).toBeVisible();
+    expect(screen.getByLabelText('正在生成回答')).toBeVisible();
+
+    messageStream.enqueue('user_message', {
+      message: {
+        id: 'stream-user-message',
+        role: 'user',
+        content: '请帮我继续总结。'
+      }
+    });
+    messageStream.enqueue('assistant_delta', {
+      delta: '流式'
+    });
+    messageStream.enqueue('assistant_delta', {
+      delta: '回复'
+    });
+    messageStream.enqueue('assistant_done', {
+      message: {
+        id: 'stream-assistant-message',
+        role: 'assistant',
+        content: '流式回复'
+      }
+    });
+    messageStream.close();
+
+    await waitFor(() => {
+      expect(within(screen.getByLabelText('消息列表')).getByText('流式回复')).toBeVisible();
+    });
+  });
+
   it('keeps existing history items after creating a new root conversation', async () => {
     render(
       <WorkspaceShell
@@ -708,20 +829,17 @@ describe('WorkspaceShell', () => {
       }
 
       if (url === '/api/conversations/first-conversation/messages' && method === 'POST') {
-        return jsonResponse(
+        return messageStreamResponse(
           {
-            userMessage: {
-              id: 'first-user-message',
-              role: 'user',
-              content: '帮我做一个重构方案'
-            },
-            assistantMessage: {
-              id: 'first-assistant-message',
-              role: 'assistant',
-              content: '这是第一条会话的回复。'
-            }
+            id: 'first-user-message',
+            role: 'user',
+            content: '帮我做一个重构方案'
           },
-          201
+          {
+            id: 'first-assistant-message',
+            role: 'assistant',
+            content: '这是第一条会话的回复。'
+          }
         );
       }
 

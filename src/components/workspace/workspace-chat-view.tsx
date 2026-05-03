@@ -115,6 +115,16 @@ function MarkdownMessage({ content }: { content: string }) {
   );
 }
 
+function StreamingIndicator() {
+  return (
+    <span className={styles.typingDots} aria-label="正在生成回答">
+      <span />
+      <span />
+      <span />
+    </span>
+  );
+}
+
 export function WorkspaceChatView({ branch }: WorkspaceChatViewProps) {
   return (
     <div className={styles.messages} aria-label="消息列表">
@@ -130,8 +140,19 @@ export function WorkspaceChatView({ branch }: WorkspaceChatViewProps) {
             ].join(' ').trim()}
           >
             <div className={styles.messageMeta}>{roleLabelMap[message.role]}</div>
-            <div className={styles.messageBubble}>
-              {isUser ? message.content : <MarkdownMessage content={message.content} />}
+            <div
+              className={[
+                styles.messageBubble,
+                message.status === 'error' ? styles.messageBubbleError : ''
+              ].join(' ').trim()}
+            >
+              {isUser ? message.content : null}
+              {!isUser && message.status === 'streaming' && !message.content ? (
+                <StreamingIndicator />
+              ) : null}
+              {!isUser && (message.status !== 'streaming' || message.content) ? (
+                <MarkdownMessage content={message.content} />
+              ) : null}
             </div>
           </article>
         );

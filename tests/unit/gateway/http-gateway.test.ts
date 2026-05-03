@@ -4,6 +4,36 @@ import { HttpSendMessageGateway } from '@/modules/gateway/http-gateway';
 
 const findMessagesMock = vi.fn();
 const fetchMock = vi.fn();
+const encoder = new TextEncoder();
+
+function streamResponse(chunks: string[]) {
+  return new Response(
+    new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) {
+          controller.enqueue(encoder.encode(chunk));
+        }
+        controller.close();
+      }
+    }),
+    {
+      status: 200,
+      headers: {
+        'content-type': 'text/event-stream'
+      }
+    }
+  );
+}
+
+async function collectStream(stream: AsyncIterable<string>) {
+  const chunks: string[] = [];
+
+  for await (const chunk of stream) {
+    chunks.push(chunk);
+  }
+
+  return chunks;
+}
 
 describe('HttpSendMessageGateway', () => {
   beforeEach(() => {
@@ -168,5 +198,90 @@ describe('HttpSendMessageGateway', () => {
       { role: 'user', content: '第一条用户消息' },
       { role: 'assistant', content: '第一条助手回复' }
     ]);
+  });
+
+  it('streams OpenAI-compatible chat completion deltas', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'openai-test-key');
+    fetchMock.mockResolvedValue(
+      streamResponse([
+        'data: {"choices":[{"delta":{"content":"你"}}]}\n\n',
+        'data: {"choices":[{"delta":{"content":"好"}}]}\n\n',
+        'data: [DONE]\n\n'
+      ])
+    );
+
+    const gateway = new HttpSendMessageGateway({
+      message: {
+        findMany: findMessagesMock
+      }
+    } as never);
+
+    const chunks = await collectStream(
+      gateway.stream({
+        conversationId: 'conversation-1',
+        userId: 'user-1',
+        modelId: 'openai:gpt-4.1',
+        providerId: 'openai',
+        content: '你好',
+        parameterSnapshot: {
+          systemPrompt: 'Be concise.',
+          temperature: 0.2,
+          topP: 0.8,
+          maxTokens: 512
+        },
+        userMessageId: 'message-1'
+      })
+    );
+
+    expect(chunks).toEqual(['你', '好']);
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      stream: true
+    });
+  });
+
+  it('streams Anthropic content block deltas', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-test-key');
+    fetchMock.mockResolvedValue(
+      streamResponse([
+        'event: content_block_delta\n',
+        'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"你"}}\n\n',
+        'event: content_block_delta\n',
+        'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"好"}}\n\n',
+        'event: message_stop\n',
+        'data: {"type":"message_stop"}\n\n'
+      ])
+    );
+
+    const gateway = new HttpSendMessageGateway({
+      message: {
+        findMany: findMessagesMock
+      }
+    } as never);
+
+    const chunks = await collectStream(
+      gateway.stream({
+        conversationId: 'conversation-1',
+        userId: 'user-1',
+        modelId: 'anthropic:claude-sonnet',
+        providerId: 'anthropic',
+        content: '你好',
+        parameterSnapshot: {
+          systemPrompt: 'You are careful.',
+          temperature: 0.5,
+          topP: 0.9,
+          maxTokens: 640
+        },
+        userMessageId: 'message-1'
+      })
+    );
+
+    expect(chunks).toEqual(['你', '好']);
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      stream: true
+    });
   });
 });
