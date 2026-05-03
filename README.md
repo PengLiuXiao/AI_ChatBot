@@ -13,14 +13,20 @@
 在项目根目录创建 `.env.local`：
 
 ```bash
-DATABASE_URL="file:./prisma/dev.db"
+DATABASE_URL="file:./dev.db"
 OPENAI_API_KEY="<your-openai-key>"
 ANTHROPIC_API_KEY="<your-anthropic-key>"
+DEEPSEEK_API_KEY="<your-deepseek-key>"
+VOLCENGINE_API_KEY="<your-volcengine-key>"
+VOLCENGINE_EP_ID="<your-doubao-endpoint-id>"
 ```
 
 说明：
 - `DATABASE_URL` 必填。
-- `OPENAI_API_KEY` 与 `ANTHROPIC_API_KEY` 在接入真实供应商调用时必填。
+- SQLite 的 `file:` 相对路径会按 `prisma/schema.prisma` 所在目录解析，也就是 `prisma/`。
+- 推荐使用 `file:./dev.db`，最终会稳定落到 `prisma/dev.db`。
+- 旧配置 `file:./prisma/dev.db` 仍然兼容，但会解析到 `prisma/prisma/dev.db`；如果你已经在用这份库，应用会继续读到同一份数据。
+- 至少需要配置一家模型供应商的 Key 和对应端点才能实际聊天。
 
 ## 常用命令
 
@@ -34,6 +40,12 @@ npm run test:watch
 npm run test:e2e
 ```
 
+开发态继续使用默认的 `.next`，生产构建会把产物写入 `.next/build`。
+这样可以在 `npm run dev` 运行时安全执行 `npm run build`，避免两者互相覆盖产物。
+
+本地手工访问和 E2E 均兼容 `http://localhost:3000` 与 `http://127.0.0.1:3000`。
+Playwright 会显式使用 `127.0.0.1:3000` 启动并访问开发服务。
+
 ## Prisma
 
 ```bash
@@ -41,7 +53,7 @@ npm run test:e2e
 npx prisma generate
 
 # 推送 schema 到 SQLite（本地开发）
-DATABASE_URL="file:./prisma/dev.db" npx prisma db push
+DATABASE_URL="file:./dev.db" npx prisma db push
 ```
 
 ## 当前测试范围

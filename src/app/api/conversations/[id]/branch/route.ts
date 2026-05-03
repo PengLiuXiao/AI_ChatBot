@@ -1,23 +1,34 @@
 import { randomUUID } from 'node:crypto';
 
+import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
+import { getSessionUserFromRequest } from '@/lib/auth/current-user';
 import { prisma } from '@/lib/db';
 import { branchConversation } from '@/domain/conversation/branch-service';
+import { findModelById, isModelConfigured } from '@/modules/model/catalog';
+import { findOrCreateModelInfo } from '@/modules/model/model-info';
 
 const branchSchema = z.object({
   newModelId: z.string().trim().min(1)
 });
 
 type RouteContext = {
-  params: {
+  params: Promise<{
     id: string;
-  };
+  }>;
 };
 
 export async function POST(request: Request, { params }: RouteContext) {
   try {
+    const user = await getSessionUserFromRequest(request);
+
+    if (!user) {
+      return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 });
+    }
+
+    const { id } = await params;
     const body = await request.json();
     const parsed = branchSchema.safeParse(body);
 
@@ -25,27 +36,35 @@ export async function POST(request: Request, { params }: RouteContext) {
       return NextResponse.json({ error: 'INVALID_INPUT' }, { status: 400 });
     }
 
-    const [sourceConversation, newModel] = await Promise.all([
-      prisma.conversation.findUnique({
-        where: {
-          id: params.id
-        },
-        include: {
-          messages: {
-            orderBy: {
-              createdAt: 'asc'
-            }
+    const targetCatalogModel = findModelById(parsed.data.newModelId);
+
+    if (!targetCatalogModel) {
+      return NextResponse.json({ error: 'NOT_FOUND' }, { status: 404 });
+    }
+
+    if (!isModelConfigured(targetCatalogModel)) {
+      return NextResponse.json({ error: 'MODEL_NOT_CONFIGURED' }, { status: 409 });
+    }
+
+    const sourceConversation = await prisma.conversation.findUnique({
+      where: {
+        id
+      },
+      include: {
+        messages: {
+          orderBy: {
+            createdAt: 'asc'
           }
         }
-      }),
-      prisma.modelInfo.findUnique({
-        where: {
-          id: parsed.data.newModelId
-        }
-      })
-    ]);
+      }
+    });
+    const newModel = await findOrCreateModelInfo(prisma, parsed.data.newModelId);
 
     if (!sourceConversation || !newModel) {
+      return NextResponse.json({ error: 'NOT_FOUND' }, { status: 404 });
+    }
+
+    if (sourceConversation.userId !== user.id) {
       return NextResponse.json({ error: 'NOT_FOUND' }, { status: 404 });
     }
 
@@ -92,7 +111,10 @@ export async function POST(request: Request, { params }: RouteContext) {
             content: message.content,
             modelId: message.modelId,
             status: message.status,
-            parameterSnapshot: message.parameterSnapshot
+            parameterSnapshot:
+              message.parameterSnapshot === null
+                ? Prisma.JsonNull
+                : (message.parameterSnapshot as Prisma.InputJsonValue)
           }
         });
 

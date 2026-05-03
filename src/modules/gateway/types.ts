@@ -1,8 +1,8 @@
 import type { ParameterSnapshot } from '@/lib/parameters';
 
-export type ProviderId = 'openai' | 'anthropic';
+export type ProviderId = 'openai' | 'anthropic' | 'deepseek' | 'volcengine';
 
-export type ProviderName = 'OpenAI' | 'Anthropic';
+export type ProviderName = 'OpenAI' | 'Anthropic' | 'DeepSeek' | 'Volcengine';
 
 export type ModelCatalogEntry = {
   id: string;

@@ -2,15 +2,22 @@ import { execSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PrismaClient } from '@prisma/client';
+
+const mockGetSessionUserFromRequest = vi.fn();
+
+vi.mock('@/lib/auth/current-user', () => ({
+  getSessionUserFromRequest: (...args: unknown[]) => mockGetSessionUserFromRequest(...args)
+}));
 
 const dbPath = join(tmpdir(), `ai-chatbot-message-route-${process.pid}.db`);
 const databaseUrl = `file:${dbPath}`;
 
 let prisma: PrismaClient;
 let messageRoute: typeof import('@/app/api/conversations/[id]/messages/route');
+const encoder = new TextEncoder();
 
 async function seedModelInfo(
   id: string,
@@ -19,8 +26,12 @@ async function seedModelInfo(
   displayName: string,
   shortName: string
 ) {
-  return prisma.modelInfo.create({
-    data: {
+  return prisma.modelInfo.upsert({
+    where: {
+      id
+    },
+    update: {},
+    create: {
       id,
       providerId,
       providerName,
@@ -36,6 +47,25 @@ async function seedModelInfo(
       }
     }
   });
+}
+
+function providerStreamResponse(chunks: string[]) {
+  return new Response(
+    new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) {
+          controller.enqueue(encoder.encode(chunk));
+        }
+        controller.close();
+      }
+    }),
+    {
+      status: 200,
+      headers: {
+        'content-type': 'text/event-stream'
+      }
+    }
+  );
 }
 
 beforeAll(async () => {
@@ -81,6 +111,7 @@ beforeAll(async () => {
       "userId" TEXT NOT NULL,
       "title" TEXT NOT NULL,
       "modelId" TEXT NOT NULL,
+      "isPinned" BOOLEAN NOT NULL DEFAULT false,
       "sourceConversationId" TEXT,
       "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
       "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -131,13 +162,113 @@ afterAll(async () => {
   rmSync(dbPath, { force: true });
 });
 
+beforeEach(() => {
+  mockGetSessionUserFromRequest.mockReset();
+  mockGetSessionUserFromRequest.mockResolvedValue({
+    id: 'user-1',
+    email: 'user-1@example.com'
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
 describe('/api/conversations/[id]/messages', () => {
+  it('returns MODEL_NOT_CONFIGURED when the conversation model is unavailable in the current env', async () => {
+    const user = await prisma.user.create({
+      data: {
+        email: 'route-message-unconfigured@test.com',
+        passwordHash: 'hashed-password'
+      }
+    });
+    mockGetSessionUserFromRequest.mockResolvedValue({
+      id: user.id,
+      email: user.email
+    });
+
+    const model = await seedModelInfo(
+      'openai:gpt-4.1',
+      'openai',
+      'OpenAI',
+      'GPT-4.1',
+      'GPT-4.1'
+    );
+
+    const conversation = await prisma.conversation.create({
+      data: {
+        userId: user.id,
+        title: '未配置模型消息路由',
+        modelId: model.id
+      }
+    });
+
+    const response = await messageRoute.POST(
+      new Request(`http://localhost/api/conversations/${conversation.id}/messages`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json'
+        },
+        body: JSON.stringify({
+          content: '请帮我总结一下。'
+        })
+      }),
+      {
+        params: Promise.resolve({
+          id: conversation.id
+        })
+      }
+    );
+
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({
+      error: 'MODEL_NOT_CONFIGURED'
+    });
+
+    const persistedMessages = await prisma.message.findMany({
+      where: {
+        conversationId: conversation.id
+      }
+    });
+
+    expect(persistedMessages).toHaveLength(0);
+  });
+
   it('persists the assistant parameter snapshot through the route', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'openai-test-key');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: '这是路由层的真实回复。'
+                }
+              }
+            ]
+          }),
+          {
+            status: 200,
+            headers: {
+              'content-type': 'application/json'
+            }
+          }
+        )
+      )
+    );
+
     const user = await prisma.user.create({
       data: {
         email: 'route-message@test.com',
         passwordHash: 'hashed-password'
       }
+    });
+    mockGetSessionUserFromRequest.mockResolvedValue({
+      id: user.id,
+      email: user.email
     });
 
     const model = await seedModelInfo(
@@ -170,9 +301,9 @@ describe('/api/conversations/[id]/messages', () => {
         })
       }),
       {
-        params: {
+        params: Promise.resolve({
           id: conversation.id
-        }
+        })
       }
     );
 
@@ -204,5 +335,88 @@ describe('/api/conversations/[id]/messages', () => {
 
     expect(requestLog?.requestStatus).toBe('success');
     expect(requestLog?.userId).toBe(user.id);
+  });
+
+  it('streams the user message, assistant deltas, and final persisted assistant message', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'openai-test-key');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        providerStreamResponse([
+          'data: {"choices":[{"delta":{"content":"流式"}}]}\n\n',
+          'data: {"choices":[{"delta":{"content":"回复"}}]}\n\n',
+          'data: [DONE]\n\n'
+        ])
+      )
+    );
+
+    const user = await prisma.user.create({
+      data: {
+        email: 'route-message-stream@test.com',
+        passwordHash: 'hashed-password'
+      }
+    });
+    mockGetSessionUserFromRequest.mockResolvedValue({
+      id: user.id,
+      email: user.email
+    });
+
+    const model = await seedModelInfo(
+      'openai:gpt-4.1',
+      'openai',
+      'OpenAI',
+      'GPT-4.1',
+      'GPT-4.1'
+    );
+
+    const conversation = await prisma.conversation.create({
+      data: {
+        userId: user.id,
+        title: '流式消息路由',
+        modelId: model.id
+      }
+    });
+
+    const response = await messageRoute.POST(
+      new Request(`http://localhost/api/conversations/${conversation.id}/messages`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          accept: 'text/event-stream'
+        },
+        body: JSON.stringify({
+          content: '请流式回复。',
+          stream: true
+        })
+      }),
+      {
+        params: Promise.resolve({
+          id: conversation.id
+        })
+      }
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toContain('text/event-stream');
+
+    const body = await response.text();
+    expect(body).toContain('event: user_message');
+    expect(body).toContain('event: assistant_delta');
+    expect(body).toContain('流式');
+    expect(body).toContain('回复');
+    expect(body).toContain('event: assistant_done');
+
+    const persistedMessages = await prisma.message.findMany({
+      where: {
+        conversationId: conversation.id
+      },
+      orderBy: {
+        createdAt: 'asc'
+      }
+    });
+
+    expect(persistedMessages).toHaveLength(2);
+    expect(persistedMessages[0].content).toBe('请流式回复。');
+    expect(persistedMessages[1].content).toBe('流式回复');
   });
 });

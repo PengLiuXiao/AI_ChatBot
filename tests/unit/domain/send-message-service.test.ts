@@ -82,6 +82,7 @@ beforeAll(async () => {
       "userId" TEXT NOT NULL,
       "title" TEXT NOT NULL,
       "modelId" TEXT NOT NULL,
+      "isPinned" BOOLEAN NOT NULL DEFAULT false,
       "sourceConversationId" TEXT,
       "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
       "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

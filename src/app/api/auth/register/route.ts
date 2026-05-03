@@ -50,6 +50,8 @@ export async function POST(request: Request) {
       }
     );
   } catch (error) {
+    console.error('[api/auth/register] failed to register user', error);
+
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
       if (error.code === 'P2002') {
         return NextResponse.json({ error: 'EMAIL_EXISTS' }, { status: 409 });

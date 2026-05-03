@@ -2,9 +2,15 @@ import { execSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PrismaClient } from '@prisma/client';
+
+const mockGetSessionUserFromRequest = vi.fn();
+
+vi.mock('@/lib/auth/current-user', () => ({
+  getSessionUserFromRequest: (...args: unknown[]) => mockGetSessionUserFromRequest(...args)
+}));
 
 const dbPath = join(tmpdir(), `ai-chatbot-branch-route-${process.pid}.db`);
 const databaseUrl = `file:${dbPath}`;
@@ -19,8 +25,12 @@ async function seedModelInfo(
   displayName: string,
   shortName: string
 ) {
-  return prisma.modelInfo.create({
-    data: {
+  return prisma.modelInfo.upsert({
+    where: {
+      id
+    },
+    update: {},
+    create: {
       id,
       providerId,
       providerName,
@@ -81,6 +91,7 @@ beforeAll(async () => {
       "userId" TEXT NOT NULL,
       "title" TEXT NOT NULL,
       "modelId" TEXT NOT NULL,
+      "isPinned" BOOLEAN NOT NULL DEFAULT false,
       "sourceConversationId" TEXT,
       "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
       "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -131,13 +142,97 @@ afterAll(async () => {
   rmSync(dbPath, { force: true });
 });
 
+beforeEach(() => {
+  mockGetSessionUserFromRequest.mockReset();
+  mockGetSessionUserFromRequest.mockResolvedValue({
+    id: 'user-1',
+    email: 'user-1@example.com'
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe('/api/conversations/[id]/branch', () => {
+  it('returns MODEL_NOT_CONFIGURED when the target model is unavailable in the current env', async () => {
+    const user = await prisma.user.create({
+      data: {
+        email: 'branch-route-unconfigured@test.com',
+        passwordHash: 'hashed-password'
+      }
+    });
+    mockGetSessionUserFromRequest.mockResolvedValue({
+      id: user.id,
+      email: user.email
+    });
+
+    const rootModel = await seedModelInfo(
+      'openai:gpt-4.1',
+      'openai',
+      'OpenAI',
+      'GPT-4.1',
+      'GPT-4.1'
+    );
+    await seedModelInfo(
+      'anthropic:claude-sonnet',
+      'anthropic',
+      'Anthropic',
+      'Claude Sonnet',
+      'Claude Sonnet'
+    );
+
+    const sourceConversation = await prisma.conversation.create({
+      data: {
+        userId: user.id,
+        title: '未配置模型分支',
+        modelId: rootModel.id
+      }
+    });
+
+    const response = await branchRoute.POST(
+      new Request(`http://localhost/api/conversations/${sourceConversation.id}/branch`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json'
+        },
+        body: JSON.stringify({
+          newModelId: 'anthropic:claude-sonnet'
+        })
+      }),
+      {
+        params: Promise.resolve({
+          id: sourceConversation.id
+        })
+      }
+    );
+
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({
+      error: 'MODEL_NOT_CONFIGURED'
+    });
+
+    const derivedConversations = await prisma.conversation.findMany({
+      where: {
+        sourceConversationId: sourceConversation.id
+      }
+    });
+
+    expect(derivedConversations).toHaveLength(0);
+  });
+
   it('creates a branched conversation with copied history and sourceConversationId', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-key');
+
     const user = await prisma.user.create({
       data: {
         email: 'branch-route@test.com',
         passwordHash: 'hashed-password'
       }
+    });
+    mockGetSessionUserFromRequest.mockResolvedValue({
+      id: user.id,
+      email: user.email
     });
 
     const rootModel = await seedModelInfo(
@@ -202,9 +297,9 @@ describe('/api/conversations/[id]/branch', () => {
         })
       }),
       {
-        params: {
+        params: Promise.resolve({
           id: sourceConversation.id
-        }
+        })
       }
     );
 
@@ -238,6 +333,84 @@ describe('/api/conversations/[id]/branch', () => {
       temperature: 0.7,
       topP: 1,
       maxTokens: 4096
+    });
+  });
+
+  it('hydrates a configured catalog model into ModelInfo before creating the branch', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-key');
+
+    const user = await prisma.user.create({
+      data: {
+        email: 'branch-route-hydrate@test.com',
+        passwordHash: 'hashed-password'
+      }
+    });
+    mockGetSessionUserFromRequest.mockResolvedValue({
+      id: user.id,
+      email: user.email
+    });
+
+    const rootModel = await seedModelInfo(
+      'openai:gpt-4.1',
+      'openai',
+      'OpenAI',
+      'GPT-4.1',
+      'GPT-4.1'
+    );
+
+    const sourceConversation = await prisma.conversation.create({
+      data: {
+        userId: user.id,
+        title: '实时切换',
+        modelId: rootModel.id
+      }
+    });
+
+    await prisma.message.deleteMany({
+      where: {
+        modelId: 'anthropic:claude-sonnet'
+      }
+    });
+    await prisma.conversation.deleteMany({
+      where: {
+        modelId: 'anthropic:claude-sonnet'
+      }
+    });
+    await prisma.modelInfo.deleteMany({
+      where: {
+        id: 'anthropic:claude-sonnet'
+      }
+    });
+
+    const response = await branchRoute.POST(
+      new Request(`http://localhost/api/conversations/${sourceConversation.id}/branch`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json'
+        },
+        body: JSON.stringify({
+          newModelId: 'anthropic:claude-sonnet'
+        })
+      }),
+      {
+        params: Promise.resolve({
+          id: sourceConversation.id
+        })
+      }
+    );
+
+    expect(response.status).toBe(201);
+
+    const hydratedModel = await prisma.modelInfo.findUnique({
+      where: {
+        id: 'anthropic:claude-sonnet'
+      }
+    });
+
+    expect(hydratedModel).toMatchObject({
+      id: 'anthropic:claude-sonnet',
+      providerId: 'anthropic',
+      displayName: 'Claude Sonnet'
     });
   });
 });
