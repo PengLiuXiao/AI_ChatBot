@@ -10,9 +10,9 @@ out/
 .env.local
 .env.*.local
 
-# prisma generated
+# prisma
 prisma/prisma/
-prisma/dev.db
+*.db
 
 # debug
 npm-debug.log*
@@ -25,5 +25,21 @@ playwright-report/
 .DS_Store
 *.tsbuildinfo
 next-env.d.ts
-eval "$(ssh-agent -s)"
-eval "$(ssh-agent -s)".pub
+
+# IDE
+.vscode/
+.idea/
+
+# AI / dev tools
+.superpowers/
+skills/
+
+# dev-only files (keep locally, exclude from remote)
+images/
+prd.md
+tests/
+playwright.config.ts
+vitest.config.ts
+
+# backup
+.backup_before_cleanup/

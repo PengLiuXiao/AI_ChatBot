@@ -1,4 +1,0 @@
-interface:
-  display_name: "MVP PRD Designer"
-  short_description: "Guide 0-to-1 MVP clarification, prototype confirmation, and formal PRD writing"
-  default_prompt: "Use $mvp-prd-designer to explore the repo first, clarify a 0-to-1 product idea, compress it into an MVP roadmap, generate 3 ASCII MVP prototypes, and only after prototype confirmation generate a formal Prd.md with change log, business rules, data contract, and architecture blueprint."
