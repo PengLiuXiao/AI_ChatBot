@@ -4,7 +4,7 @@ import type {
   WorkspaceConversationSummary,
   WorkspaceMessage,
   WorkspaceModel
-} from './workspace-types';
+} from '@/components/workspace/workspace-types';
 
 type ApiErrorResponse = {
   error?: string;

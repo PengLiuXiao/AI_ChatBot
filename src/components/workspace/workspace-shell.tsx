@@ -4,14 +4,14 @@ import { useRouter } from 'next/navigation';
 import React, { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { SessionUser } from '@/lib/auth/current-user';
-
 import {
   buildDerivedBranch,
   fetchJson,
   hasApiErrorCode,
   loadWorkspaceData,
   streamConversationMessage
-} from './workspace-client';
+} from '@/modules/workspace/client';
+
 import { WorkspaceChatView } from './workspace-chat-view';
 import { WorkspaceComposer } from './workspace-composer';
 import { WorkspaceHistory } from './workspace-history';

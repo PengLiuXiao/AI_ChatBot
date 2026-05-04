@@ -2,6 +2,8 @@
 
 项目使用 Vitest 做单元和集成测试，使用 Playwright 做端到端测试。生产构建由 Next.js 负责类型检查和构建验证。
 
+测试目录 `tests/` 以及 `playwright.config.ts`、`vitest.config.ts` 都是正式仓库文件，而不是本地私有脚手架。
+
 ## Commands
 
 ```bash

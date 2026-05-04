@@ -3,7 +3,7 @@ import type { ProviderAdapter } from '@/modules/gateway/types';
 export const OPENAI_PROVIDER_ID = 'openai';
 export const OPENAI_PROVIDER_NAME = 'OpenAI';
 
-export const openaiAdapter: ProviderAdapter = {
+export const openaiProvider: ProviderAdapter = {
   providerId: OPENAI_PROVIDER_ID,
   providerName: OPENAI_PROVIDER_NAME,
   supportsModelId(modelId: string) {
@@ -12,5 +12,5 @@ export const openaiAdapter: ProviderAdapter = {
 };
 
 export function isOpenAIModelId(modelId: string): boolean {
-  return openaiAdapter.supportsModelId(modelId);
+  return openaiProvider.supportsModelId(modelId);
 }

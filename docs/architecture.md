@@ -5,10 +5,11 @@ AI ChatBot 是基于 Next.js App Router 的 Web 端聊天工作台，当前使�
 ## 主要分层
 
 - `src/app`：页面和 API Routes。页面负责登录、注册和工作区渲染；API Routes 负责认证、模型目录、会话、分支和消息发送。
-- `src/components/workspace`：工作区客户端 UI。这里维护会话树、模型选择、参数面板、消息输入和流式回复展示。
+- `src/components`：纯 UI 组件。工作区视觉结构、历史会话、参数面板和聊天展示放在这里。
 - `src/domain`：领域逻辑。会话分支标题、分支复制规则、消息发送和流式消息发送都在这里收口。
+- `src/modules/workspace`：工作区前端数据层。负责 API 请求、SSE 解析、错误映射和 branch state 组装。
 - `src/modules/model`：模型目录和模型配置检测。模型是否可用由环境变量决定。
-- `src/modules/gateway`：模型供应商适配层。HTTP Gateway 将统一的消息输入转换为 OpenAI、Anthropic、DeepSeek 和 Volcengine 请求。
+- `src/modules/gateway`：外部模型供应商层。provider 文件负责模型归属判断，HTTP Gateway 负责真正的请求拼装和响应解析。
 - `src/lib`：数据库、参数合并、认证和 Session 工具。
 - `prisma/schema.prisma`：SQLite 数据模型，包含用户、Session、模型信息、会话、消息和模型请求日志。
 

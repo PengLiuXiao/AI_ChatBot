@@ -1,7 +1,7 @@
-import { anthropicAdapter } from '@/modules/gateway/anthropic-adapter';
-import { deepseekAdapter } from '@/modules/gateway/deepseek-adapter';
-import { openaiAdapter } from '@/modules/gateway/openai-adapter';
-import { volcengineAdapter } from '@/modules/gateway/volcengine-adapter';
+import { anthropicProvider } from '@/modules/gateway/anthropic-provider';
+import { deepseekProvider } from '@/modules/gateway/deepseek-provider';
+import { openaiProvider } from '@/modules/gateway/openai-provider';
+import { volcengineProvider } from '@/modules/gateway/volcengine-provider';
 import type { ProviderResolution } from '@/modules/gateway/types';
 
 export class UnsupportedModelError extends Error {
@@ -12,31 +12,31 @@ export class UnsupportedModelError extends Error {
 }
 
 export function resolveProviderByModelId(modelId: string): ProviderResolution {
-  if (openaiAdapter.supportsModelId(modelId)) {
+  if (openaiProvider.supportsModelId(modelId)) {
     return {
-      providerId: openaiAdapter.providerId,
-      providerName: openaiAdapter.providerName
+      providerId: openaiProvider.providerId,
+      providerName: openaiProvider.providerName
     };
   }
 
-  if (anthropicAdapter.supportsModelId(modelId)) {
+  if (anthropicProvider.supportsModelId(modelId)) {
     return {
-      providerId: anthropicAdapter.providerId,
-      providerName: anthropicAdapter.providerName
+      providerId: anthropicProvider.providerId,
+      providerName: anthropicProvider.providerName
     };
   }
 
-  if (deepseekAdapter.supportsModelId(modelId)) {
+  if (deepseekProvider.supportsModelId(modelId)) {
     return {
-      providerId: deepseekAdapter.providerId,
-      providerName: deepseekAdapter.providerName
+      providerId: deepseekProvider.providerId,
+      providerName: deepseekProvider.providerName
     };
   }
 
-  if (volcengineAdapter.supportsModelId(modelId)) {
+  if (volcengineProvider.supportsModelId(modelId)) {
     return {
-      providerId: volcengineAdapter.providerId,
-      providerName: volcengineAdapter.providerName
+      providerId: volcengineProvider.providerId,
+      providerName: volcengineProvider.providerName
     };
   }
 
@@ -44,20 +44,20 @@ export function resolveProviderByModelId(modelId: string): ProviderResolution {
 }
 
 export function getAdapterByModelId(modelId: string) {
-  if (openaiAdapter.supportsModelId(modelId)) {
-    return openaiAdapter;
+  if (openaiProvider.supportsModelId(modelId)) {
+    return openaiProvider;
   }
 
-  if (anthropicAdapter.supportsModelId(modelId)) {
-    return anthropicAdapter;
+  if (anthropicProvider.supportsModelId(modelId)) {
+    return anthropicProvider;
   }
 
-  if (deepseekAdapter.supportsModelId(modelId)) {
-    return deepseekAdapter;
+  if (deepseekProvider.supportsModelId(modelId)) {
+    return deepseekProvider;
   }
 
-  if (volcengineAdapter.supportsModelId(modelId)) {
-    return volcengineAdapter;
+  if (volcengineProvider.supportsModelId(modelId)) {
+    return volcengineProvider;
   }
 
   throw new UnsupportedModelError(modelId);

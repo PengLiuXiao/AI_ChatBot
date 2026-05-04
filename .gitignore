@@ -37,9 +37,6 @@ skills/
 # dev-only files (keep locally, exclude from remote)
 images/
 prd.md
-tests/
-playwright.config.ts
-vitest.config.ts
 
 # backup
 .backup_before_cleanup/

@@ -5,6 +5,13 @@
 - 基于历史消息创建跨模型分支。
 - 消息参数快照、SSE 流式回复和基础 Markdown 展示。
 
+## 仓库结构
+
+- `src/`：应用主代码，包含页面、API、UI 组件、领域逻辑和模型网关。
+- `prisma/`：数据库 schema 和本地开发用 SQLite 数据。
+- `tests/`：项目正式测试代码，包含 unit、integration 和 e2e。
+- `docs/`：架构、API 和测试说明。
+
 ## 环境要求
 
 - Node.js 20+

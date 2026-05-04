@@ -3,7 +3,7 @@ import type { ProviderAdapter } from '@/modules/gateway/types';
 export const ANTHROPIC_PROVIDER_ID = 'anthropic';
 export const ANTHROPIC_PROVIDER_NAME = 'Anthropic';
 
-export const anthropicAdapter: ProviderAdapter = {
+export const anthropicProvider: ProviderAdapter = {
   providerId: ANTHROPIC_PROVIDER_ID,
   providerName: ANTHROPIC_PROVIDER_NAME,
   supportsModelId(modelId: string) {
@@ -12,5 +12,5 @@ export const anthropicAdapter: ProviderAdapter = {
 };
 
 export function isAnthropicModelId(modelId: string): boolean {
-  return anthropicAdapter.supportsModelId(modelId);
+  return anthropicProvider.supportsModelId(modelId);
 }
