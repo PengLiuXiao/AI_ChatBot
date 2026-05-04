@@ -1,0 +1,42 @@
+# Architecture
+
+AI ChatBot 是基于 Next.js App Router 的 Web 端聊天工作台，当前使用 Prisma + SQLite 做本地持久化。应用主入口会根据 Cookie Session 将用户导向 `/login` 或 `/workspace`。
+
+## 主要分层
+
+- `src/app`：页面和 API Routes。页面负责登录、注册和工作区渲染；API Routes 负责认证、模型目录、会话、分支和消息发送。
+- `src/components/workspace`：工作区客户端 UI。这里维护会话树、模型选择、参数面板、消息输入和流式回复展示。
+- `src/domain`：领域逻辑。会话分支标题、分支复制规则、消息发送和流式消息发送都在这里收口。
+- `src/modules/model`：模型目录和模型配置检测。模型是否可用由环境变量决定。
+- `src/modules/gateway`：模型供应商适配层。HTTP Gateway 将统一的消息输入转换为 OpenAI、Anthropic、DeepSeek 和 Volcengine 请求。
+- `src/lib`：数据库、参数合并、认证和 Session 工具。
+- `prisma/schema.prisma`：SQLite 数据模型，包含用户、Session、模型信息、会话、消息和模型请求日志。
+
+## 数据流
+
+工作区加载时，客户端先请求 `/api/models` 获取可用模型，再请求 `/api/conversations` 和每个会话详情，组装出历史会话树。
+
+发送消息时，数据流为：
+
+```text
+Workspace UI -> /api/conversations/[id]/messages -> sendMessage/sendMessageStream -> HttpSendMessageGateway -> provider API
+```
+
+非流式发送会一次性持久化用户消息、助手消息和请求日志。流式发送会先持久化并返回用户消息，再通过 SSE 推送助手增量，最后持久化完整助手消息和请求日志。
+
+## 会话与分支
+
+每个 `Conversation` 归属于一个用户和一个模型。跨模型分支会创建新的 `Conversation`，设置 `sourceConversationId` 指向源会话，并复制源会话已有消息。历史面板根据 `sourceConversationId` 展示根会话和分支层级。
+
+删除会话时，API 会删除目标会话及其子分支树。重命名和置顶通过同一个会话详情 route 的 `PATCH` 完成。
+
+## 模型配置
+
+模型目录定义在 `src/modules/model/catalog.ts`。应用只暴露已配置环境变量的模型：
+
+- OpenAI：`OPENAI_API_KEY`
+- Anthropic：`ANTHROPIC_API_KEY`
+- DeepSeek：`DEEPSEEK_API_KEY`
+- Volcengine：`VOLCENGINE_API_KEY` 和 `VOLCENGINE_EP_ID`
+
+至少配置一家供应商后，工作区才有可用模型用于实际聊天。

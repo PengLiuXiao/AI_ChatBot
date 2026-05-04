@@ -1,7 +1,9 @@
-# AI ChatBot (Branch-first Studio MVP)
-
-面向小团队个人成员的 Web 端 AI 聊天助手 MVP。
-核心能力：多模型统一入口、会话分支、历史持久化、Prompt Tuning 抽屉。
+当前已实现能力：
+- 账号注册、登录、退出和 Cookie Session。
+- 按环境变量过滤可用模型，支持 OpenAI、Anthropic、DeepSeek、Volcengine。
+- 会话创建、查看、重命名、置顶和删除。
+- 基于历史消息创建跨模型分支。
+- 消息参数快照、SSE 流式回复和基础 Markdown 展示。
 
 ## 环境要求
 
@@ -27,6 +29,36 @@ VOLCENGINE_EP_ID="<your-doubao-endpoint-id>"
 - 推荐使用 `file:./dev.db`，最终会稳定落到 `prisma/dev.db`。
 - 旧配置 `file:./prisma/dev.db` 仍然兼容，但会解析到 `prisma/prisma/dev.db`；如果你已经在用这份库，应用会继续读到同一份数据。
 - 至少需要配置一家模型供应商的 Key 和对应端点才能实际聊天。
+- 模型列表会按环境变量过滤；未配置 Key 的供应商不会出现在工作区里。
+
+## 本地开发启动
+
+```bash
+npm install
+npx prisma generate
+DATABASE_URL="file:./dev.db" npx prisma db push
+npm run dev
+```
+
+启动后访问 `http://localhost:3000`。
+
+本地开发前需要先创建 `.env.local`，并至少配置 `DATABASE_URL` 和一家模型供应商的 Key。
+
+## 服务器部署
+
+通用 Node.js 服务器部署流程：
+
+```bash
+npm install
+npx prisma generate
+DATABASE_URL="<production-db-url>" npx prisma db push
+npm run build
+npm run start
+```
+
+服务器需要安装 Node.js 20+ 和 npm 10+。生产环境变量建议通过服务器环境变量或 `.env.production` 配置，至少包含 `DATABASE_URL` 和一家模型供应商的 Key。
+
+当前项目默认使用 SQLite。单机小规模部署可以继续使用 SQLite；多实例部署、容器滚动发布、无持久磁盘平台不建议直接使用本地 SQLite 文件。
 
 ## 常用命令
 
@@ -35,10 +67,14 @@ npm install
 npm run dev
 npm run build
 npm run start
+npm run lint
+npm run typecheck
 npm run test
 npm run test:watch
 npm run test:e2e
 ```
+
+`npm run start` 需要先执行 `npm run build`。
 
 开发态继续使用默认的 `.next`，生产构建会把产物写入 `.next/build`。
 这样可以在 `npm run dev` 运行时安全执行 `npm run build`，避免两者互相覆盖产物。
@@ -58,6 +94,7 @@ DATABASE_URL="file:./dev.db" npx prisma db push
 
 ## 当前测试范围
 
-- 领域层：参数合并、分支规则、消息发送链路
-- API：认证、模型目录、消息发送、分支、错误映射
-- UI：Prompt Tuning 抽屉默认隐藏与展开行为
+- Unit：参数合并、数据库 URL 规范化、模型网关路由、HTTP Gateway、分支标题和消息发送领域服务。
+- Integration：认证、模型目录、会话、分支、消息发送、错误映射和 Prisma 数据访问。
+- UI：登录注册表单、首页跳转、工作区加载、历史会话操作、参数面板、流式回复状态和基础 Markdown 展示。
+- E2E：注册、登录、分支优先工作区、历史会话置顶/重命名/删除和退出登录。
