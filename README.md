@@ -10,7 +10,7 @@
 - `src/`：应用主代码，包含页面、API、UI 组件、领域逻辑和模型网关。
 - `prisma/`：数据库 schema 和本地开发用 SQLite 数据。
 - `tests/`：项目正式测试代码，包含 unit、integration 和 e2e。
-- `docs/`：架构、API 和测试说明。
+- `docs/`：架构、API、测试说明和产品事实源。
 
 ## 环境要求
 
@@ -79,9 +79,12 @@ npm run typecheck
 npm run test
 npm run test:watch
 npm run test:e2e
+npm run verify
 ```
 
 `npm run start` 需要先执行 `npm run build`。
+
+`npm run verify` 会依次执行 lint、typecheck 和 Vitest，适合作为常规改动交付前检查。涉及登录、工作区、导航、流式回复或分支会话的改动，再额外执行 `npm run test:e2e`。
 
 开发态继续使用默认的 `.next`，生产构建会把产物写入 `.next/build`。
 这样可以在 `npm run dev` 运行时安全执行 `npm run build`，避免两者互相覆盖产物。
@@ -105,3 +108,11 @@ DATABASE_URL="file:./dev.db" npx prisma db push
 - Integration：认证、模型目录、会话、分支、消息发送、错误映射和 Prisma 数据访问。
 - UI：登录注册表单、首页跳转、工作区加载、历史会话操作、参数面板、流式回复状态和基础 Markdown 展示。
 - E2E：注册、登录、分支优先工作区、历史会话置顶/重命名/删除和退出登录。
+
+## 文档入口
+
+- `CLAUDE.md`：Agent 和贡献者作业规则；`AGENTS.md` 是指向它的软链接。
+- `docs/product.md`：产品现状、路线图和关键业务规则。
+- `docs/architecture.md`：系统分层、数据流和模型配置。
+- `docs/api.md`：API 契约和错误码。
+- `docs/testing.md`：测试范围、命令和 E2E 运行方式。

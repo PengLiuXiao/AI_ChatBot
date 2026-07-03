@@ -30,13 +30,12 @@ next-env.d.ts
 .vscode/
 .idea/
 
-# AI / dev tools
+# local AI / dev tools
 .superpowers/
 skills/
 
-# dev-only files (keep locally, exclude from remote)
+# local reference assets
 images/
-prd.md
 
 # backup
 .backup_before_cleanup/
