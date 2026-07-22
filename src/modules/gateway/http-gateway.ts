@@ -11,11 +11,6 @@ type ChatMessage = {
   content: string;
 };
 
-type AnthropicMessage = {
-  role: 'user' | 'assistant';
-  content: string;
-};
-
 type ProviderRequest = {
   url: string;
   headers: Record<string, string>;
@@ -28,6 +23,31 @@ type ProviderResponse = {
 
 function extractModelKey(modelId: string) {
   return modelId.split(':')[1] ?? modelId;
+}
+
+function buildOpenAICompatibleRequest(
+  url: string,
+  apiKey: string,
+  modelKey: string,
+  messages: ChatMessage[],
+  input: SendMessageGatewayInput,
+  options: { stream?: boolean }
+): ProviderRequest {
+  return {
+    url,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`
+    },
+    body: {
+      model: modelKey,
+      messages,
+      temperature: input.parameterSnapshot.temperature,
+      top_p: input.parameterSnapshot.topP,
+      max_tokens: input.parameterSnapshot.maxTokens,
+      ...(options.stream ? { stream: true } : {})
+    }
+  };
 }
 
 function buildConversationMessages(
@@ -55,6 +75,8 @@ function buildConversationMessages(
   return messages;
 }
 
+// Add new provider cases here when onboarding additional model suppliers.
+// All OpenAI-compatible providers can reuse buildOpenAICompatibleRequest.
 function getProviderRequest(
   input: SendMessageGatewayInput,
   messages: ChatMessage[],
@@ -64,111 +86,22 @@ function getProviderRequest(
   const modelKey = extractModelKey(input.modelId);
 
   switch (input.providerId) {
-    case 'openai': {
-      const apiKey = env.OPENAI_API_KEY || '';
+    case 'agnes': {
+      const apiKey = env.AGNES_API_KEY || '';
+      const baseUrl = env.AGNES_BASE_URL || 'https://apihub.agnes-ai.com/v1';
 
       if (!apiKey) {
-        throw new Error('API Key for openai is missing in environment variables.');
+        throw new Error('API Key for agnes is missing in environment variables.');
       }
 
-      return {
-        url: 'https://api.openai.com/v1/chat/completions',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`
-        },
-        body: {
-          model: modelKey,
-          messages,
-          temperature: input.parameterSnapshot.temperature,
-          top_p: input.parameterSnapshot.topP,
-          max_tokens: input.parameterSnapshot.maxTokens,
-          ...(options.stream ? { stream: true } : {})
-        }
-      };
-    }
-    case 'anthropic': {
-      const apiKey = env.ANTHROPIC_API_KEY || '';
-
-      if (!apiKey) {
-        throw new Error('API Key for anthropic is missing in environment variables.');
-      }
-
-      const anthropicMessages: AnthropicMessage[] = messages
-        .filter((message) => message.role !== 'system')
-        .map((message) => ({
-          role: message.role as AnthropicMessage['role'],
-          content: message.content
-        }));
-
-      return {
-        url: 'https://api.anthropic.com/v1/messages',
-        headers: {
-          'content-type': 'application/json',
-          'x-api-key': apiKey,
-          'anthropic-version': '2023-06-01'
-        },
-        body: {
-          model: modelKey,
-          system: input.parameterSnapshot.systemPrompt,
-          messages: anthropicMessages,
-          temperature: input.parameterSnapshot.temperature,
-          top_p: input.parameterSnapshot.topP,
-          max_tokens: input.parameterSnapshot.maxTokens,
-          ...(options.stream ? { stream: true } : {})
-        }
-      };
-    }
-    case 'deepseek': {
-      const apiKey = env.DEEPSEEK_API_KEY || '';
-
-      if (!apiKey) {
-        throw new Error('API Key for deepseek is missing in environment variables.');
-      }
-
-      return {
-        url: 'https://api.deepseek.com/chat/completions',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`
-        },
-        body: {
-          model: modelKey,
-          messages,
-          temperature: input.parameterSnapshot.temperature,
-          top_p: input.parameterSnapshot.topP,
-          max_tokens: input.parameterSnapshot.maxTokens,
-          ...(options.stream ? { stream: true } : {})
-        }
-      };
-    }
-    case 'volcengine': {
-      const apiKey = env.VOLCENGINE_API_KEY || '';
-      const endpointId = env.VOLCENGINE_EP_ID || '';
-
-      if (!apiKey) {
-        throw new Error('API Key for volcengine is missing in environment variables.');
-      }
-
-      if (!endpointId) {
-        throw new Error('Endpoint ID for volcengine is missing in environment variables.');
-      }
-
-      return {
-        url: 'https://ark.cn-beijing.volces.com/api/v3/chat/completions',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`
-        },
-        body: {
-          model: endpointId,
-          messages,
-          temperature: input.parameterSnapshot.temperature,
-          top_p: input.parameterSnapshot.topP,
-          max_tokens: input.parameterSnapshot.maxTokens,
-          ...(options.stream ? { stream: true } : {})
-        }
-      };
+      return buildOpenAICompatibleRequest(
+        `${baseUrl.replace(/\/+$/, '')}/chat/completions`,
+        apiKey,
+        modelKey,
+        messages,
+        input,
+        options
+      );
     }
     default:
       throw new Error(`Provider ${input.providerId} not supported by HttpSendMessageGateway`);
@@ -176,22 +109,9 @@ function getProviderRequest(
 }
 
 function parseProviderResponse(
-  providerId: string,
+  _providerId: string,
   data: unknown
 ): ProviderResponse {
-  if (providerId === 'anthropic') {
-    const content = Array.isArray((data as { content?: unknown[] }).content)
-      ? (data as {
-          content: Array<{ type?: string; text?: string }>;
-        }).content
-          .filter((item) => item.type === 'text' && typeof item.text === 'string')
-          .map((item) => item.text)
-          .join('\n')
-      : '';
-
-    return { content };
-  }
-
   const content =
     (data as {
       choices?: Array<{
@@ -241,35 +161,10 @@ function parseOpenAICompatibleDelta(data: string) {
   return parsed.choices?.[0]?.delta?.content ?? null;
 }
 
-function parseAnthropicDelta(event: string, data: string) {
-  if (!data || event === 'message_stop') {
-    return null;
-  }
-
-  const parsed = JSON.parse(data) as {
-    type?: string;
-    delta?: {
-      type?: string;
-      text?: string;
-    };
-  };
-
-  if (
-    (event === 'content_block_delta' || parsed.type === 'content_block_delta') &&
-    parsed.delta?.type === 'text_delta'
-  ) {
-    return parsed.delta.text ?? null;
-  }
-
-  return null;
-}
-
-function parseProviderStreamDelta(providerId: string, frame: string) {
-  const { event, data } = parseSseFrame(frame);
-
-  if (providerId === 'anthropic') {
-    return parseAnthropicDelta(event, data);
-  }
+// All current providers use OpenAI-compatible SSE format.
+// Add provider-specific parsers here when onboarding non-compatible providers.
+function parseProviderStreamDelta(_providerId: string, frame: string) {
+  const { data } = parseSseFrame(frame);
 
   return parseOpenAICompatibleDelta(data);
 }

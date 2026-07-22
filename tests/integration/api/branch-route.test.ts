@@ -222,7 +222,7 @@ describe('/api/conversations/[id]/branch', () => {
   });
 
   it('creates a branched conversation with copied history and sourceConversationId', async () => {
-    vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-key');
+    vi.stubEnv('AGNES_API_KEY', 'agnes-key');
 
     const user = await prisma.user.create({
       data: {
@@ -236,18 +236,18 @@ describe('/api/conversations/[id]/branch', () => {
     });
 
     const rootModel = await seedModelInfo(
-      'openai:gpt-4.1',
-      'openai',
-      'OpenAI',
-      'GPT-4.1',
-      'GPT-4.1'
+      'agnes:agnes-2.0-flash',
+      'agnes',
+      'Agnes',
+      'Agnes 2.0 Flash',
+      'Agnes Flash'
     );
     const branchModel = await seedModelInfo(
-      'anthropic:claude-sonnet',
-      'anthropic',
-      'Anthropic',
-      'Claude Sonnet',
-      'Claude Sonnet'
+      'agnes:agnes-2.0-flash-branch',
+      'agnes',
+      'Agnes',
+      'Agnes 2.0 Flash (Branch)',
+      'Agnes Flash'
     );
 
     const sourceConversation = await prisma.conversation.create({
@@ -337,7 +337,7 @@ describe('/api/conversations/[id]/branch', () => {
   });
 
   it('hydrates a configured catalog model into ModelInfo before creating the branch', async () => {
-    vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-key');
+    vi.stubEnv('AGNES_API_KEY', 'agnes-key');
 
     const user = await prisma.user.create({
       data: {
@@ -351,11 +351,11 @@ describe('/api/conversations/[id]/branch', () => {
     });
 
     const rootModel = await seedModelInfo(
-      'openai:gpt-4.1',
-      'openai',
-      'OpenAI',
-      'GPT-4.1',
-      'GPT-4.1'
+      'agnes:agnes-2.0-flash',
+      'agnes',
+      'Agnes',
+      'Agnes 2.0 Flash',
+      'Agnes Flash'
     );
 
     const sourceConversation = await prisma.conversation.create({
@@ -368,17 +368,17 @@ describe('/api/conversations/[id]/branch', () => {
 
     await prisma.message.deleteMany({
       where: {
-        modelId: 'anthropic:claude-sonnet'
+        modelId: 'agnes:agnes-2.0-flash'
       }
     });
     await prisma.conversation.deleteMany({
       where: {
-        modelId: 'anthropic:claude-sonnet'
+        modelId: 'agnes:agnes-2.0-flash'
       }
     });
     await prisma.modelInfo.deleteMany({
       where: {
-        id: 'anthropic:claude-sonnet'
+        id: 'agnes:agnes-2.0-flash'
       }
     });
 
@@ -389,7 +389,7 @@ describe('/api/conversations/[id]/branch', () => {
           'content-type': 'application/json'
         },
         body: JSON.stringify({
-          newModelId: 'anthropic:claude-sonnet'
+          newModelId: 'agnes:agnes-2.0-flash'
         })
       }),
       {
@@ -403,14 +403,14 @@ describe('/api/conversations/[id]/branch', () => {
 
     const hydratedModel = await prisma.modelInfo.findUnique({
       where: {
-        id: 'anthropic:claude-sonnet'
+        id: 'agnes:agnes-2.0-flash'
       }
     });
 
     expect(hydratedModel).toMatchObject({
-      id: 'anthropic:claude-sonnet',
-      providerId: 'anthropic',
-      displayName: 'Claude Sonnet'
+      id: 'agnes:agnes-2.0-flash',
+      providerId: 'agnes',
+      displayName: 'Agnes 2.0 Flash'
     });
   });
 });

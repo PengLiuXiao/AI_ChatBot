@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: '大模型体验平台',
+  title: 'LLM 对话平台',
   description: '面向模型对比、分支实验与参数调优的中文智能对话工作台。'
 };
 

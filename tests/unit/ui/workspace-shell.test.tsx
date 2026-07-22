@@ -265,6 +265,23 @@ describe('WorkspaceShell', () => {
         });
       }
 
+      if (url === '/api/conversations/root-conversation/branch' && method === 'POST') {
+        return jsonResponse(
+          {
+            conversation: {
+              id: 'second-claude-branch',
+              title: '架构探索 · Claude Sonnet',
+              userId: 'user-1',
+              modelId: 'anthropic:claude-sonnet',
+              sourceConversationId: 'root-conversation',
+              updatedAt: '2026-04-23T12:20:00.000Z'
+            },
+            messages: conversationDetails['root-conversation'].messages
+          },
+          201
+        );
+      }
+
       if (url === '/api/conversations/root-conversation/messages' && method === 'POST') {
         return messageStreamResponse(
           {
@@ -313,7 +330,7 @@ describe('WorkspaceShell', () => {
     });
   });
 
-  it('loads root and branch conversations and marks branch depth in the history list', async () => {
+  it('loads a flat history list and exposes branch source on hover and focus', async () => {
     render(
       <WorkspaceShell
         currentUser={{
@@ -327,14 +344,20 @@ describe('WorkspaceShell', () => {
       expect(screen.getByRole('button', { name: '查看会话 架构探索' })).toBeVisible();
     });
 
-    expect(screen.getByRole('button', { name: '查看会话 架构探索 · Claude' })).toHaveAttribute(
-      'data-depth',
-      '1'
-    );
+    expect(screen.queryByText('根会话')).not.toBeInTheDocument();
+    expect(screen.queryByText(/分支 1/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /此会话分叉自 架构探索/ })).toBeVisible();
 
-    const historyButtons = screen.getAllByRole('button', { name: /查看会话/ });
-    expect(historyButtons[0]).toHaveAccessibleName('查看会话 架构探索');
-    expect(historyButtons[1]).toHaveAccessibleName('查看会话 架构探索 · Claude');
+    const sourceTrigger = screen.getByRole('button', { name: '此会话分叉自 架构探索' });
+    fireEvent.mouseEnter(sourceTrigger);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('分叉自：架构探索');
+    fireEvent.mouseLeave(sourceTrigger);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+
+    fireEvent.focus(sourceTrigger);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('分叉自：架构探索');
+    fireEvent.keyDown(sourceTrigger, { key: 'Escape' });
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
   it('shows only the model name in history cards', async () => {
@@ -347,15 +370,16 @@ describe('WorkspaceShell', () => {
       />
     );
 
-    const rootHistoryButton = await screen.findByRole('button', {
+    await screen.findByRole('button', {
       name: '查看会话 架构探索'
     });
 
-    expect(within(rootHistoryButton).getByText('GPT-4.1')).toBeVisible();
-    expect(within(rootHistoryButton).queryByText('OpenAI · GPT-4.1')).not.toBeInTheDocument();
+    const history = screen.getByLabelText('会话历史');
+    expect(within(history).getAllByText('GPT-4.1')[0]).toBeVisible();
+    expect(within(history).queryByText('OpenAI · GPT-4.1')).not.toBeInTheDocument();
   });
 
-  it('shows the current conversation label and only the model name in the parameter summary', async () => {
+  it('opens the parameter drawer with the current model parameters', async () => {
     render(
       <WorkspaceShell
         currentUser={{
@@ -369,11 +393,9 @@ describe('WorkspaceShell', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '参数' }));
 
-    const panel = screen.getByRole('complementary', { name: '参数设置' });
-    expect(within(panel).getByText('当前会话')).toBeVisible();
-    expect(within(panel).getByText('GPT-4.1')).toBeVisible();
-    expect(within(panel).queryByText('当前实验分支')).not.toBeInTheDocument();
-    expect(within(panel).queryByText('OpenAI · GPT-4.1')).not.toBeInTheDocument();
+    const panel = screen.getByRole('dialog', { name: '参数设置' });
+    expect(within(panel).getByRole('heading', { name: '上下文' })).toBeVisible();
+    expect(within(panel).getByLabelText('系统提示词')).toHaveValue('openai system prompt');
   });
 
   it('keeps model descriptions out of the model dropdown', async () => {
@@ -399,6 +421,32 @@ describe('WorkspaceShell', () => {
     expect(within(modelList).queryByText(/Anthropic/)).not.toBeInTheDocument();
   });
 
+  it('creates a new branch even when the source already has a branch for that model', async () => {
+    render(
+      <WorkspaceShell
+        currentUser={{
+          id: 'user-1',
+          email: 'alice@example.com'
+        }}
+      />
+    );
+
+    await screen.findByRole('button', { name: 'GPT-4.1' });
+    fireEvent.click(screen.getByRole('button', { name: 'GPT-4.1' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Claude Sonnet/ }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/conversations/root-conversation/branch',
+        expect.objectContaining({ method: 'POST' })
+      );
+    });
+    expect(
+      screen.getByRole('button', { name: '查看会话 架构探索 · Claude Sonnet' })
+    ).toHaveAttribute('aria-current', 'true');
+    expect(screen.getAllByRole('button', { name: /此会话分叉自 架构探索/ })).toHaveLength(2);
+  });
+
   it('normalizes max token input to 0 when cleared and replaces the leading 0 on the next digit', async () => {
     render(
       <WorkspaceShell
@@ -413,7 +461,7 @@ describe('WorkspaceShell', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '参数' }));
 
-    const maxTokensInput = screen.getByLabelText('输出限制');
+    const maxTokensInput = screen.getByLabelText('最大 Token');
     fireEvent.change(maxTokensInput, {
       target: {
         value: ''
@@ -442,16 +490,18 @@ describe('WorkspaceShell', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '置顶会话 架构探索' })).toBeVisible();
+      expect(screen.getByRole('button', { name: '架构探索的会话操作' })).toBeVisible();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: '置顶会话 架构探索' }));
+    fireEvent.click(screen.getByRole('button', { name: '架构探索的会话操作' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '置顶' }));
 
     await waitFor(() => {
       expect(screen.getByLabelText('置顶会话')).toBeVisible();
     });
 
-    expect(screen.getByRole('button', { name: '取消置顶会话 架构探索' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '架构探索的会话操作' }));
+    expect(screen.getByRole('menuitem', { name: '取消置顶' })).toBeVisible();
   });
 
   it('renames a branch from the history action menu', async () => {
@@ -465,10 +515,10 @@ describe('WorkspaceShell', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '更多操作 架构探索' })).toBeVisible();
+      expect(screen.getByRole('button', { name: '架构探索的会话操作' })).toBeVisible();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: '更多操作 架构探索' }));
+    fireEvent.click(screen.getByRole('button', { name: '架构探索的会话操作' }));
     fireEvent.click(screen.getByRole('menuitem', { name: '重命名' }));
 
     const renameInput = screen.getByLabelText('重命名会话 架构探索');
@@ -485,6 +535,9 @@ describe('WorkspaceShell', () => {
     await waitFor(() => {
       expect(screen.getByRole('button', { name: '查看会话 新的架构标题' })).toBeVisible();
     });
+    expect(
+      screen.getByRole('button', { name: '此会话分叉自 新的架构标题' })
+    ).toBeVisible();
   });
 
   it('opens delete confirmation and resets to the empty state after deleting the selected tree', async () => {
@@ -498,16 +551,17 @@ describe('WorkspaceShell', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '删除会话 架构探索' })).toBeVisible();
+      expect(screen.getByRole('button', { name: '架构探索的会话操作' })).toBeVisible();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: '删除会话 架构探索' }));
+    fireEvent.click(screen.getByRole('button', { name: '架构探索的会话操作' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '删除' }));
     expect(screen.getByRole('dialog', { name: '删除会话' })).toBeVisible();
 
     fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: '开始对话' })).toBeVisible();
+      expect(screen.getByRole('heading', { name: '从一个问题开始' })).toBeVisible();
     });
 
     expect(screen.getByText('暂无历史会话')).toBeVisible();
@@ -527,17 +581,17 @@ describe('WorkspaceShell', () => {
       expect(screen.getByRole('button', { name: '参数' })).toBeVisible();
     });
 
-    expect(screen.queryByRole('complementary', { name: '参数设置' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: '参数设置' })).not.toBeInTheDocument();
 
     const toggleButton = screen.getByRole('button', { name: '参数' });
 
     fireEvent.click(toggleButton);
-    expect(screen.getByRole('complementary', { name: '参数设置' })).toBeVisible();
+    expect(screen.getByRole('dialog', { name: '参数设置' })).toBeVisible();
 
     fireEvent.click(toggleButton);
     await waitFor(() => {
       expect(
-        screen.queryByRole('complementary', { name: '参数设置' })
+        screen.queryByRole('dialog', { name: '参数设置' })
       ).not.toBeInTheDocument();
     });
   });
@@ -672,7 +726,7 @@ describe('WorkspaceShell', () => {
     });
     expect(screen.getByRole('button', { name: '查看会话 架构探索 · Claude' })).toBeVisible();
 
-    fireEvent.click(screen.getByRole('button', { name: '开始新对话' }));
+    fireEvent.click(screen.getByRole('button', { name: '新建会话' }));
     fireEvent.change(screen.getByLabelText('消息输入框'), {
       target: {
         value: '新的独立问题'
@@ -789,15 +843,15 @@ describe('WorkspaceShell', () => {
       expect(screen.getByRole('button', { name: '参数' })).toBeVisible();
     });
 
-    expect(screen.getByRole('heading', { name: '历史记录' })).toBeVisible();
+    expect(screen.getByLabelText('会话历史')).toBeVisible();
     expect(screen.getByText('暂无历史会话')).toBeVisible();
-    expect(screen.getByRole('heading', { name: '开始对话' })).toBeVisible();
-    expect(screen.queryByRole('complementary', { name: '参数设置' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '从一个问题开始' })).toBeVisible();
+    expect(screen.queryByRole('dialog', { name: '参数设置' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '参数' }));
 
     await waitFor(() => {
-      expect(screen.getByRole('complementary', { name: '参数设置' })).toBeVisible();
+      expect(screen.getByRole('dialog', { name: '参数设置' })).toBeVisible();
     });
   });
 
@@ -856,14 +910,14 @@ describe('WorkspaceShell', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: '开始对话' })).toBeVisible();
+      expect(screen.getByRole('heading', { name: '从一个问题开始' })).toBeVisible();
     });
 
     expect(screen.getByLabelText('消息输入框')).toBeVisible();
 
     fireEvent.click(screen.getByRole('button', { name: 'GPT-4.1' }));
     expect(screen.getByLabelText('模型选择列表')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: /Claude Sonnet/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Claude Sonnet/ }));
 
     fireEvent.change(screen.getByLabelText('消息输入框'), {
       target: {

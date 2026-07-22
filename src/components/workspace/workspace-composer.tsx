@@ -59,9 +59,10 @@ export function WorkspaceComposer({
   }
 
   return (
-    <div className={styles.composer}>
-      {label ? <div className={styles.composerLabel}>{label}</div> : null}
+    <div className={styles.composerArea}>
+      {errorMessage ? <p className={styles.error}>{errorMessage}</p> : null}
       <div className={styles.composerSurface}>
+        {label ? <label className={styles.srOnly}>{label}</label> : null}
         <textarea
           aria-label="消息输入框"
           className={styles.composerField}
@@ -71,25 +72,20 @@ export function WorkspaceComposer({
           onKeyDown={handleKeyDown}
         />
         <div className={styles.composerFooterBar}>
-          <div className={styles.composerSubmitArea}>
-            <p className={styles.composerKeyboardHint}>Enter 发送，Shift + Enter 换行</p>
-            <button
-              type="button"
-              aria-label={submitAriaLabel}
-              className={styles.sendButton}
-              disabled={isSending || value.trim().length === 0}
-              onClick={onSend}
-            >
-              <SendIcon />
-              <span>{isSending ? '发送中' : submitLabel}</span>
-            </button>
-          </div>
+          <p className={styles.composerHint}>{hint || '内容仅保存在当前会话或分支'}</p>
+          <button
+            type="button"
+            aria-label={submitAriaLabel}
+            aria-busy={isSending}
+            className={styles.sendButton}
+            disabled={isSending || value.trim().length === 0}
+            onClick={onSend}
+          >
+            <span>{isSending ? '发送中' : submitLabel}</span>
+            <SendIcon />
+          </button>
         </div>
       </div>
-      <div className={styles.composerActions}>
-        {hint ? <p className={styles.hint}>{hint}</p> : <span />}
-      </div>
-      {errorMessage ? <p className={styles.error}>{errorMessage}</p> : null}
     </div>
   );
 }

@@ -6,22 +6,15 @@ import {
 } from '@/modules/gateway/router';
 
 describe('resolveProviderByModelId', () => {
-  it('resolves openai model ids to the openai provider', () => {
-    expect(resolveProviderByModelId('openai:gpt-4.1')).toEqual({
-      providerId: 'openai',
-      providerName: 'OpenAI'
-    });
-  });
-
-  it('resolves anthropic model ids to the anthropic provider', () => {
-    expect(resolveProviderByModelId('anthropic:claude-sonnet')).toEqual({
-      providerId: 'anthropic',
-      providerName: 'Anthropic'
+  it('resolves agnes model ids to the agnes provider', () => {
+    expect(resolveProviderByModelId('agnes:agnes-2.0-flash')).toEqual({
+      providerId: 'agnes',
+      providerName: 'Agnes'
     });
   });
 
   it('throws UNSUPPORTED_MODEL for unknown model ids', () => {
-    expect(() => resolveProviderByModelId('google:gemini-2.0')).toThrow(
+    expect(() => resolveProviderByModelId('openai:gpt-4.1')).toThrow(
       UnsupportedModelError
     );
     expect(() => resolveProviderByModelId('google:gemini-2.0')).toThrow(

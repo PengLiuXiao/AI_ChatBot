@@ -247,6 +247,7 @@ export function toWorkspaceBranch(
     title: conversation.title,
     summary: createSummary(conversation.messages, conversation.title),
     parentId: conversation.sourceConversationId,
+    sourceConversationTitle: conversation.sourceConversation?.title ?? null,
     modelId: conversation.modelId,
     isPinned: conversation.isPinned,
     modelProviderName:
@@ -311,6 +312,7 @@ export function buildDerivedBranch(
     title: response.conversation.title,
     summary: `从 ${sourceBranch.title} 派生，继续比较 ${model.providerName} ${model.displayName}。`,
     parentId: response.conversation.sourceConversationId,
+    sourceConversationTitle: sourceBranch.title,
     modelId: response.conversation.modelId,
     isPinned: false,
     modelProviderName: model.providerName,

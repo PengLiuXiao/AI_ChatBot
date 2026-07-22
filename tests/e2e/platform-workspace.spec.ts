@@ -133,6 +133,7 @@ async function fulfillMessageStream(
 }
 
 async function mockWorkspaceApi(page: Page) {
+  let createdBranchCount = 0;
   await page.route('**/api/models', (route) => fulfillJson(route, models));
   await page.route('**/api/conversations', (route) => fulfillJson(route, conversationList));
   await page.route('**/api/conversations/root-conversation', async (route) => {
@@ -200,12 +201,13 @@ async function mockWorkspaceApi(page: Page) {
       });
     }
   });
-  await page.route('**/api/conversations/root-conversation/branch', (route) =>
-    fulfillJson(
+  await page.route('**/api/conversations/root-conversation/branch', (route) => {
+    createdBranchCount += 1;
+    return fulfillJson(
       route,
       {
         conversation: {
-          id: 'root-conversation-claude-2',
+          id: `root-conversation-claude-${createdBranchCount + 1}`,
           title: '架构探索 · Claude Sonnet',
           userId: 'user-1',
           modelId: 'anthropic:claude-sonnet',
@@ -216,8 +218,8 @@ async function mockWorkspaceApi(page: Page) {
         messages: conversationDetails['root-conversation'].messages
       },
       201
-    )
-  );
+    );
+  });
   await page.route('**/api/conversations/root-conversation/messages', (route) =>
     fulfillMessageStream(
       route,
@@ -243,6 +245,21 @@ async function mockWorkspaceApi(page: Page) {
       },
       {
         id: 'branch-new-assistant-message',
+        role: 'assistant',
+        content: '这是新的助手回复。'
+      }
+    )
+  );
+  await page.route('**/api/conversations/root-conversation-claude-*/messages', (route) =>
+    fulfillMessageStream(
+      route,
+      {
+        id: 'created-branch-user-message',
+        role: 'user',
+        content: '请帮我继续总结。'
+      },
+      {
+        id: 'created-branch-assistant-message',
         role: 'assistant',
         content: '这是新的助手回复。'
       }
@@ -291,49 +308,88 @@ async function mockEmptyWorkspaceApi(page: Page) {
 test('user can register, log in, work in the branch-first workspace, and log out', async ({
   page
 }) => {
+  const visualQaDir = process.env.VISUAL_QA_DIR;
+
+  if (visualQaDir) {
+    await page.setViewportSize({ width: 1920, height: 1280 });
+  }
+
   await mockWorkspaceApi(page);
 
   const uniqueEmail = `playwright-${Date.now()}@example.com`;
 
   await page.goto('/register');
-  await expect(page.getByRole('heading', { name: '注册您的账号' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '开始多模型对话' })).toBeVisible();
 
-  await page.getByLabel('电子邮箱').fill(uniqueEmail);
+  await page.getByLabel('邮箱').fill(uniqueEmail);
   await page.getByLabel('密码').fill('password123');
-  await page.getByRole('button', { name: '注册' }).click();
+  await page.getByRole('button', { name: '创建账户' }).click();
 
   await expect(page).toHaveURL(/\/login\?registered=1$/);
-  await expect(page.getByRole('heading', { name: '登录您的账号' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '继续你的对话' })).toBeVisible();
 
-  await page.getByLabel('电子邮箱').fill(uniqueEmail);
+  await page.getByLabel('邮箱').fill(uniqueEmail);
   await page.getByLabel('密码').fill('password123');
-  await page.getByRole('button', { name: '登录' }).click();
+  await page.getByRole('button', { name: '登录工作区' }).click();
 
   await expect(page).toHaveURL(/\/workspace$/);
   await expect(
     page.getByRole('button', { name: '查看会话 架构探索', exact: true })
   ).toBeVisible();
 
-  await page.getByRole('button', { name: '参数' }).click();
-  await expect(page.getByRole('complementary', { name: '参数设置' })).toBeVisible();
+  await page.getByRole('button', { name: '参数', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '参数设置' })).toBeVisible();
 
   await page.getByLabel('系统提示词').fill('为搜索实验分支保持检索优先。');
   await page.getByRole('button', { name: '关闭参数面板' }).click();
-  await page.getByRole('button', { name: 'GPT-4.1' }).click();
+  await page.getByRole('button', { name: 'GPT-4.1', exact: true }).click();
   await expect(page.getByLabel('模型选择列表')).toBeVisible();
-  await page.getByRole('button', { name: /Claude Sonnet/ }).click();
+  await page.getByRole('menuitem', { name: /Claude Sonnet/ }).click();
 
   await expect(
-    page.getByRole('button', { name: '查看会话 架构探索 · Claude', exact: true })
+    page.getByRole('button', { name: '查看会话 架构探索 · Claude Sonnet', exact: true })
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Claude Sonnet' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Claude Sonnet', exact: true })).toBeVisible();
+
+  const branchSource = page.getByRole('button', { name: '此会话分叉自 架构探索' }).last();
+  await branchSource.hover();
+  await expect(page.getByRole('tooltip')).toHaveText('分叉自：架构探索');
+  await branchSource.press('Tab');
+  await branchSource.focus();
+  await expect(page.getByRole('tooltip')).toBeVisible();
+  await branchSource.press('Escape');
+  await expect(page.getByRole('tooltip')).toBeHidden();
 
   await page.getByLabel('消息输入框').fill('请帮我继续总结。');
   await page.getByRole('button', { name: '发送消息' }).click();
 
   await expect(page.getByLabel('消息列表').getByText('这是新的助手回复。')).toBeVisible();
 
-  await page.getByRole('button', { name: '退出登录' }).click();
+  if (visualQaDir) {
+    await page.screenshot({ path: `${visualQaDir}/workspace-desktop.png`, fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true);
+
+    const historyTrigger = page.getByRole('button', { name: '打开会话历史' });
+    await historyTrigger.click();
+    await expect(page.getByRole('complementary', { name: '会话历史' })).toBeVisible();
+    await page.screenshot({ path: `${visualQaDir}/workspace-mobile-history.png`, fullPage: true });
+    await page.keyboard.press('Escape');
+    await expect(historyTrigger).toBeFocused();
+
+    const parameterTrigger = page.getByRole('button', { name: '参数', exact: true });
+    await parameterTrigger.click();
+    await expect(page.getByRole('dialog', { name: '参数设置' })).toBeVisible();
+    await page.screenshot({ path: `${visualQaDir}/workspace-mobile-parameters.png`, fullPage: true });
+    await page.keyboard.press('Escape');
+    await expect(parameterTrigger).toBeFocused();
+    await page.setViewportSize({ width: 1920, height: 1280 });
+  }
+
+  await page.getByRole('button', { name: '用户菜单' }).click();
+  await page.getByRole('menuitem', { name: '退出登录' }).click();
   await expect(page).toHaveURL(/\/login$/);
 });
 
@@ -344,38 +400,37 @@ test('user can pin, rename, and delete conversations from the history panel', as
   const uniqueEmail = `playwright-history-${Date.now()}@example.com`;
 
   await page.goto('/register');
-  await page.getByLabel('电子邮箱').fill(uniqueEmail);
+  await page.getByLabel('邮箱').fill(uniqueEmail);
   await page.getByLabel('密码').fill('password123');
-  await page.getByRole('button', { name: '注册' }).click();
+  await page.getByRole('button', { name: '创建账户' }).click();
 
   await expect(page).toHaveURL(/\/login\?registered=1$/);
 
-  await page.getByLabel('电子邮箱').fill(uniqueEmail);
+  await page.getByLabel('邮箱').fill(uniqueEmail);
   await page.getByLabel('密码').fill('password123');
-  await page.getByRole('button', { name: '登录' }).click();
+  await page.getByRole('button', { name: '登录工作区' }).click();
 
   await expect(page).toHaveURL(/\/workspace$/);
 
   await expect(page.getByText('架构探索').first()).toBeVisible();
 
-  await page.getByRole('button', { name: '置顶会话 架构探索', exact: true }).click();
-  await expect(page.getByText('置顶会话').first()).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: '取消置顶会话 架构探索', exact: true })
-  ).toBeVisible();
+  await page.getByRole('button', { name: '架构探索的会话操作', exact: true }).click();
+  await page.getByRole('menuitem', { name: '置顶' }).click();
+  await expect(page.getByRole('region', { name: '置顶会话' })).toBeVisible();
 
-  await page.getByRole('button', { name: '更多操作 架构探索', exact: true }).click();
+  await page.getByRole('button', { name: '架构探索的会话操作', exact: true }).click();
   await page.getByRole('menuitem', { name: '重命名' }).click();
   await page.getByLabel('重命名会话 架构探索', { exact: true }).fill('新的架构标题');
   await page.getByLabel('重命名会话 架构探索', { exact: true }).press('Enter');
 
   await expect(page.getByText('新的架构标题').first()).toBeVisible();
 
-  await page.getByRole('button', { name: '删除会话 新的架构标题', exact: true }).click();
+  await page.getByRole('button', { name: '新的架构标题的会话操作', exact: true }).click();
+  await page.getByRole('menuitem', { name: '删除' }).click();
   await expect(page.getByRole('dialog', { name: '删除会话' })).toBeVisible();
   await page.getByRole('button', { name: '确认删除' }).click();
 
-  await expect(page.getByRole('heading', { name: '开始对话' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '从一个问题开始' })).toBeVisible();
   await expect(page.getByText('暂无历史会话')).toBeVisible();
 });
 
@@ -387,25 +442,25 @@ test('user can open parameters and start the first conversation from an empty wo
   const uniqueEmail = `playwright-empty-${Date.now()}@example.com`;
 
   await page.goto('/register');
-  await page.getByLabel('电子邮箱').fill(uniqueEmail);
+  await page.getByLabel('邮箱').fill(uniqueEmail);
   await page.getByLabel('密码').fill('password123');
-  await page.getByRole('button', { name: '注册' }).click();
+  await page.getByRole('button', { name: '创建账户' }).click();
 
   await expect(page).toHaveURL(/\/login\?registered=1$/);
 
-  await page.getByLabel('电子邮箱').fill(uniqueEmail);
+  await page.getByLabel('邮箱').fill(uniqueEmail);
   await page.getByLabel('密码').fill('password123');
-  await page.getByRole('button', { name: '登录' }).click();
+  await page.getByRole('button', { name: '登录工作区' }).click();
 
   await expect(page).toHaveURL(/\/workspace$/);
-  await expect(page.getByRole('heading', { name: '历史记录' })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: '会话历史' })).toBeVisible();
   await expect(page.getByText('暂无历史会话')).toBeVisible();
-  await expect(page.getByRole('heading', { name: '开始对话' })).toBeVisible();
-  await expect(page.getByRole('complementary', { name: '参数设置' })).toBeHidden();
+  await expect(page.getByRole('heading', { name: '从一个问题开始' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '参数设置' })).toBeHidden();
 
-  await page.getByRole('button', { name: 'GPT-4.1' }).click();
+  await page.getByRole('button', { name: 'GPT-4.1', exact: true }).click();
   await expect(page.getByLabel('模型选择列表')).toBeVisible();
-  await page.getByRole('button', { name: /Claude Sonnet/ }).click();
+  await page.getByRole('menuitem', { name: /Claude Sonnet/ }).click();
 
   await page.getByLabel('消息输入框').fill('帮我做一个首页重构方案');
   await page.getByRole('button', { name: '发送消息' }).click();

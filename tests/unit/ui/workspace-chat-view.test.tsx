@@ -14,6 +14,7 @@ const branch: WorkspaceBranch = {
   title: '情绪支持',
   summary: '一些建议。',
   parentId: null,
+  sourceConversationTitle: null,
   modelId: 'deepseek:chat',
   isPinned: false,
   modelProviderName: 'DeepSeek',

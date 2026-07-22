@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import type {
   WorkspaceBranch,
@@ -12,7 +12,6 @@ import styles from './workspace-shell.module.css';
 type WorkspaceParameterPanelProps = {
   branch: WorkspaceBranch;
   models: WorkspaceModel[];
-  isDesktop: boolean;
   onClose: () => void;
   onChangeParameters: (parameters: WorkspaceParameters) => void;
 };
@@ -36,7 +35,6 @@ function normalizeMaxTokensInput(value: string) {
 export function WorkspaceParameterPanel({
   branch,
   models,
-  isDesktop,
   onClose,
   onChangeParameters
 }: WorkspaceParameterPanelProps) {
@@ -45,6 +43,11 @@ export function WorkspaceParameterPanel({
   const [maxTokensInput, setMaxTokensInput] = useState(() =>
     String(branch.parameters.maxTokens)
   );
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    closeButtonRef.current?.focus();
+  }, []);
 
   useEffect(() => {
     setMaxTokensInput(String(branch.parameters.maxTokens));
@@ -69,129 +72,115 @@ export function WorkspaceParameterPanel({
   }
 
   return (
-    <>
-      {!isDesktop ? <button className={styles.panelOverlay} aria-label="关闭参数面板遮罩" onClick={onClose} /> : null}
-      <aside className={[styles.surface, styles.panel].join(' ').trim()} aria-label="参数设置">
+    <aside className={styles.panel} aria-label="参数设置" role="dialog" aria-modal="true">
         <div className={styles.panelHeader}>
-          <div>
-            <div className={styles.eyebrow}>Settings</div>
-            <h2 className={styles.panelTitle}>参数设置</h2>
-          </div>
+          <h2 className={styles.panelTitle}>参数设置</h2>
           <button
+            ref={closeButtonRef}
             type="button"
             aria-label="关闭参数面板"
             className={styles.iconButton}
             onClick={onClose}
           >
-            ×
+            <svg viewBox="0 0 24 24" aria-hidden="true" className={styles.topbarButtonIcon}>
+              <path d="M6 6L18 18M18 6L6 18" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" />
+            </svg>
           </button>
         </div>
 
-        <div className={styles.panelSummary}>
-          <div className={styles.panelSummaryLabel}>当前会话</div>
-          <div className={styles.panelSummaryTitle}>{branch.title}</div>
-          <div className={styles.panelSummaryMeta}>{branch.modelDisplayName}</div>
+        <div className={styles.panelBody}>
+          <section className={styles.panelSection}>
+            <h3 className={styles.sectionHeading}>上下文</h3>
+            <div className={styles.fieldGroup}>
+              <label className={styles.fieldLabel} htmlFor="system-prompt">系统提示词</label>
+              <textarea
+                id="system-prompt"
+                className={styles.textarea}
+                value={branch.parameters.systemPrompt}
+                onChange={(event) =>
+                  onChangeParameters({
+                    ...branch.parameters,
+                    systemPrompt: event.target.value
+                  })
+                }
+              />
+            </div>
+          </section>
+
+          <section className={styles.panelSection}>
+            <h3 className={styles.sectionHeading}>生成参数</h3>
+            <div className={styles.metricRow}>
+              <div className={styles.metricHeader}>
+                <label className={styles.fieldLabel} htmlFor="temperature">随机性</label>
+                <output className={styles.metricValue}>{branch.parameters.temperature.toFixed(1)}</output>
+              </div>
+              <input
+                id="temperature"
+                className={styles.range}
+                type="range"
+                min="0"
+                max="2"
+                step="0.1"
+                value={branch.parameters.temperature}
+                onChange={(event) =>
+                  onChangeParameters({
+                    ...branch.parameters,
+                    temperature: parseNumber(event.target.value, branch.parameters.temperature)
+                  })
+                }
+              />
+            </div>
+
+            <div className={styles.metricRow}>
+              <div className={styles.metricHeader}>
+                <label className={styles.fieldLabel} htmlFor="top-p">Top P</label>
+                <output className={styles.metricValue}>{branch.parameters.topP.toFixed(1)}</output>
+              </div>
+              <input
+                id="top-p"
+                className={styles.range}
+                type="range"
+                min="0"
+                max="1"
+                step="0.01"
+                value={branch.parameters.topP}
+                onChange={(event) =>
+                  onChangeParameters({
+                    ...branch.parameters,
+                    topP: parseNumber(event.target.value, branch.parameters.topP)
+                  })
+                }
+              />
+            </div>
+
+            <div className={styles.fieldGroup}>
+              <label className={styles.fieldLabel} htmlFor="max-tokens">最大 Token</label>
+              <input
+                id="max-tokens"
+                className={styles.field}
+                type="number"
+                min="0"
+                step="1"
+                value={maxTokensInput}
+                onChange={(event) => handleMaxTokensChange(event.target.value)}
+              />
+            </div>
+          </section>
         </div>
 
-        <div className={styles.panelSection}>
-          <div className={styles.sectionHeading}>
-            <div>
-              <label className={styles.fieldLabel} htmlFor="system-prompt">
-                系统提示词
-              </label>
-              <p className={styles.hint}>这里定义当前分支的角色、约束和回答风格，不会影响其他分支。</p>
-            </div>
-            <button
-              type="button"
-              className={styles.ghostButton}
-              onClick={restoreDefaults}
-              disabled={!currentModel}
-            >
-              恢复默认
-            </button>
-          </div>
-          <textarea
-            id="system-prompt"
-            className={styles.textarea}
-            value={branch.parameters.systemPrompt}
-            onChange={(event) =>
-              onChangeParameters({
-                ...branch.parameters,
-                systemPrompt: event.target.value
-              })
-            }
-          />
+        <div className={styles.panelFooter}>
+          <button
+            type="button"
+            className={styles.outlineButton}
+            onClick={restoreDefaults}
+            disabled={!currentModel}
+          >
+            恢复默认
+          </button>
+          <button type="button" className={styles.primaryButton} onClick={onClose}>
+            保存到当前会话
+          </button>
         </div>
-
-        <div className={styles.panelSection}>
-          <div className={styles.sectionHeading}>
-            <div>
-              <div className={styles.fieldLabel}>采样控制</div>
-            </div>
-          </div>
-          <div className={styles.metricRow}>
-            <div className={styles.metricHeader}>
-              <span className={styles.fieldLabel}>温度</span>
-              <span className={styles.metricValue}>{branch.parameters.temperature.toFixed(2)}</span>
-            </div>
-            <input
-              className={styles.range}
-              type="range"
-              min="0"
-              max="2"
-              step="0.1"
-              value={branch.parameters.temperature}
-              onChange={(event) =>
-                onChangeParameters({
-                  ...branch.parameters,
-                  temperature: parseNumber(event.target.value, branch.parameters.temperature)
-                })
-              }
-            />
-          </div>
-
-          <div className={styles.metricRow}>
-            <div className={styles.metricHeader}>
-              <span className={styles.fieldLabel}>采样概率 (Top P)</span>
-              <span className={styles.metricValue}>{branch.parameters.topP.toFixed(2)}</span>
-            </div>
-            <input
-              className={styles.range}
-              type="range"
-              min="0"
-              max="1"
-              step="0.01"
-              value={branch.parameters.topP}
-              onChange={(event) =>
-                onChangeParameters({
-                  ...branch.parameters,
-                  topP: parseNumber(event.target.value, branch.parameters.topP)
-                })
-              }
-            />
-          </div>
-        </div>
-
-        <div className={styles.panelSection}>
-          <div className={styles.sectionHeading}>
-            <div>
-              <label className={styles.fieldLabel} htmlFor="max-tokens">
-                输出限制
-              </label>
-              <p className={styles.hint}>控制单次回答的最大输出长度，适合按任务类型细调。</p>
-            </div>
-          </div>
-          <input
-            id="max-tokens"
-            className={styles.field}
-            type="number"
-            min="0"
-            step="1"
-            value={maxTokensInput}
-            onChange={(event) => handleMaxTokensChange(event.target.value)}
-          />
-        </div>
-      </aside>
-    </>
+    </aside>
   );
 }

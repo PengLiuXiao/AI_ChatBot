@@ -50,7 +50,7 @@ Recent history uses short imperative summaries, sometimes with prefixes like `ch
 
 ## Security & Configuration Tips
 
-Keep `.env.local` local. Required runtime config includes `DATABASE_URL` and at least one model provider key such as `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY`, or `VOLCENGINE_API_KEY` with `VOLCENGINE_EP_ID`. Never commit secrets, tokens, or local SQLite data.
+Keep `.env.local` local. Required runtime config includes `DATABASE_URL` and `AGNES_API_KEY`. `AGNES_BASE_URL` is optional (defaults to `https://apihub.agnes-ai.com/v1`). Never commit secrets, tokens, or local SQLite data.
 
 ## Agent-Specific Instructions
 

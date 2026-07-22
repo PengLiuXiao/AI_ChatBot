@@ -8,8 +8,7 @@ describe('/api/models', () => {
   });
 
   it('returns only the models whose provider configuration is available', async () => {
-    vi.stubEnv('OPENAI_API_KEY', 'openai-key');
-    vi.stubEnv('DEEPSEEK_API_KEY', 'deepseek-key');
+    vi.stubEnv('AGNES_API_KEY', 'agnes-key');
 
     const response = GET();
 
@@ -19,23 +18,13 @@ describe('/api/models', () => {
 
     expect(body).toEqual([
       expect.objectContaining({
-        id: 'openai:gpt-4.1',
-        providerId: 'openai'
-      }),
-      expect.objectContaining({
-        id: 'deepseek:deepseek-chat',
-        providerId: 'deepseek'
-      }),
-      expect.objectContaining({
-        id: 'deepseek:deepseek-reasoner',
-        providerId: 'deepseek'
+        id: 'agnes:agnes-2.0-flash',
+        providerId: 'agnes'
       })
     ]);
   });
 
-  it('omits Volcengine models when the endpoint id is missing', async () => {
-    vi.stubEnv('VOLCENGINE_API_KEY', 'volc-key');
-
+  it('returns empty when no provider key is configured', async () => {
     const response = GET();
     const body = await response.json();
 

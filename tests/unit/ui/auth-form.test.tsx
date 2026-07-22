@@ -45,7 +45,7 @@ describe('AuthForm', () => {
 
     render(<AuthForm mode="login" />);
 
-    fireEvent.change(screen.getByLabelText('电子邮箱'), {
+    fireEvent.change(screen.getByLabelText('邮箱'), {
       target: {
         value: 'alice@example.com'
       }
@@ -55,7 +55,7 @@ describe('AuthForm', () => {
         value: 'password123'
       }
     });
-    fireEvent.click(screen.getByRole('button', { name: '登录' }));
+    fireEvent.click(screen.getByRole('button', { name: '登录工作区' }));
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith('/api/auth/login', expect.any(Object));
@@ -75,7 +75,7 @@ describe('AuthForm', () => {
 
     render(<AuthForm mode="register" />);
 
-    fireEvent.change(screen.getByLabelText('电子邮箱'), {
+    fireEvent.change(screen.getByLabelText('邮箱'), {
       target: {
         value: 'new@example.com'
       }
@@ -85,7 +85,7 @@ describe('AuthForm', () => {
         value: 'password123'
       }
     });
-    fireEvent.click(screen.getByRole('button', { name: '注册' }));
+    fireEvent.click(screen.getByRole('button', { name: '创建账户' }));
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith('/api/auth/register', expect.any(Object));
@@ -102,7 +102,7 @@ describe('AuthForm', () => {
 
     render(<AuthForm mode="login" />);
 
-    fireEvent.change(screen.getByLabelText('电子邮箱'), {
+    fireEvent.change(screen.getByLabelText('邮箱'), {
       target: {
         value: 'alice@example.com'
       }
@@ -112,7 +112,7 @@ describe('AuthForm', () => {
         value: 'wrong-password'
       }
     });
-    fireEvent.click(screen.getByRole('button', { name: '登录' }));
+    fireEvent.click(screen.getByRole('button', { name: '登录工作区' }));
 
     await waitFor(() => {
       expect(screen.getByText('邮箱或密码错误，请重新输入。')).toBeVisible();

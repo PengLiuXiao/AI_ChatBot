@@ -64,21 +64,21 @@ describe('/api/conversations', () => {
   });
 
   it('returns only conversations whose model is available in the current env', async () => {
-    vi.stubEnv('DEEPSEEK_API_KEY', 'deepseek-key');
+    vi.stubEnv('AGNES_API_KEY', 'agnes-key');
 
     mockFindMany.mockResolvedValue([
       {
-        id: 'openai-conversation',
-        title: 'OpenAI 会话',
-        modelId: 'openai:gpt-4.1',
+        id: 'unknown-conversation',
+        title: 'Unknown 会话',
+        modelId: 'unknown:some-model',
         isPinned: false,
         sourceConversationId: null,
         updatedAt: '2026-04-19T00:00:00.000Z'
       },
       {
-        id: 'deepseek-conversation',
-        title: 'DeepSeek 会话',
-        modelId: 'deepseek:deepseek-chat',
+        id: 'agnes-conversation',
+        title: 'Agnes 会话',
+        modelId: 'agnes:agnes-2.0-flash',
         isPinned: true,
         sourceConversationId: null,
         updatedAt: '2026-04-19T00:01:00.000Z'
@@ -103,28 +103,28 @@ describe('/api/conversations', () => {
     });
     await expect(response.json()).resolves.toEqual([
       expect.objectContaining({
-        id: 'deepseek-conversation',
-        modelId: 'deepseek:deepseek-chat'
+        id: 'agnes-conversation',
+        modelId: 'agnes:agnes-2.0-flash'
       })
     ]);
   });
 
-  it('keeps deepseek conversations and omits openai conversations when both exist', async () => {
-    vi.stubEnv('DEEPSEEK_API_KEY', 'deepseek-key');
+  it('keeps agnes conversations and omits unconfigured conversations', async () => {
+    vi.stubEnv('AGNES_API_KEY', 'agnes-key');
 
     mockFindMany.mockResolvedValue([
       {
-        id: 'deepseek-conversation',
-        title: 'DeepSeek 会话',
-        modelId: 'deepseek:deepseek-reasoner',
+        id: 'agnes-conversation',
+        title: 'Agnes 会话',
+        modelId: 'agnes:agnes-2.0-flash',
         isPinned: true,
         sourceConversationId: null,
         updatedAt: '2026-04-19T00:01:00.000Z'
       },
       {
-        id: 'openai-conversation',
-        title: 'OpenAI 会话',
-        modelId: 'openai:gpt-4.1',
+        id: 'unknown-conversation',
+        title: 'Unknown 会话',
+        modelId: 'other:some-model',
         isPinned: false,
         sourceConversationId: null,
         updatedAt: '2026-04-19T00:00:00.000Z'
@@ -136,8 +136,8 @@ describe('/api/conversations', () => {
 
     expect(body).toEqual([
       expect.objectContaining({
-        id: 'deepseek-conversation',
-        modelId: 'deepseek:deepseek-reasoner'
+        id: 'agnes-conversation',
+        modelId: 'agnes:agnes-2.0-flash'
       })
     ]);
   });
@@ -156,16 +156,16 @@ describe('/api/conversations', () => {
   });
 
   it('creates a first conversation for the signed-in user', async () => {
-    vi.stubEnv('OPENAI_API_KEY', 'openai-key');
+    vi.stubEnv('AGNES_API_KEY', 'agnes-key');
 
     mockModelInfoFindUnique.mockResolvedValue({
-      id: 'openai:gpt-4.1',
-      providerId: 'openai',
-      providerName: 'OpenAI',
-      modelKey: 'gpt-4.1',
-      displayName: 'GPT-4.1',
-      shortName: 'GPT-4.1',
-      description: 'test model',
+      id: 'agnes:agnes-2.0-flash',
+      providerId: 'agnes',
+      providerName: 'Agnes',
+      modelKey: 'agnes-2.0-flash',
+      displayName: 'Agnes 2.0 Flash',
+      shortName: 'Agnes Flash',
+      description: 'Agnes AI fast model for general chat and lightweight reasoning.',
       defaultParameters: {
         systemPrompt: 'You are a helpful assistant.',
         temperature: 0.7,
@@ -176,7 +176,7 @@ describe('/api/conversations', () => {
     mockConversationCreate.mockResolvedValue({
       id: 'conversation-1',
       title: '第一条对话',
-      modelId: 'openai:gpt-4.1',
+      modelId: 'agnes:agnes-2.0-flash',
       isPinned: false,
       userId: 'user-1',
       sourceConversationId: null
@@ -190,7 +190,7 @@ describe('/api/conversations', () => {
         },
         body: JSON.stringify({
           title: '第一条对话',
-          modelId: 'openai:gpt-4.1'
+          modelId: 'agnes:agnes-2.0-flash'
         })
       })
     );
@@ -199,7 +199,7 @@ describe('/api/conversations', () => {
     expect(mockConversationCreate).toHaveBeenCalledWith({
       data: {
         title: '第一条对话',
-        modelId: 'openai:gpt-4.1',
+        modelId: 'agnes:agnes-2.0-flash',
         userId: 'user-1'
       }
     });
@@ -207,7 +207,7 @@ describe('/api/conversations', () => {
       expect.objectContaining({
         id: 'conversation-1',
         title: '第一条对话',
-        modelId: 'openai:gpt-4.1'
+        modelId: 'agnes:agnes-2.0-flash'
       })
     );
   });

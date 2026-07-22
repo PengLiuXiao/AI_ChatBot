@@ -1,8 +1,9 @@
 import type { ParameterSnapshot } from '@/lib/parameters';
 
-export type ProviderId = 'openai' | 'anthropic' | 'deepseek' | 'volcengine';
+// Add new provider ids and names here when onboarding additional providers.
+export type ProviderId = 'agnes' | (string & {});
 
-export type ProviderName = 'OpenAI' | 'Anthropic' | 'DeepSeek' | 'Volcengine';
+export type ProviderName = 'Agnes' | (string & {});
 
 export type ModelCatalogEntry = {
   id: string;

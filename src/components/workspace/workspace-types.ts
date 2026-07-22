@@ -52,6 +52,7 @@ export type WorkspaceBranch = {
   title: string;
   summary: string;
   parentId: string | null;
+  sourceConversationTitle: string | null;
   modelId: string;
   isPinned: boolean;
   modelProviderName: string;

@@ -236,7 +236,7 @@ describe('/api/conversations/[id]/messages', () => {
   });
 
   it('persists the assistant parameter snapshot through the route', async () => {
-    vi.stubEnv('OPENAI_API_KEY', 'openai-test-key');
+    vi.stubEnv('AGNES_API_KEY', 'agnes-test-key');
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
@@ -272,11 +272,11 @@ describe('/api/conversations/[id]/messages', () => {
     });
 
     const model = await seedModelInfo(
-      'openai:gpt-4.1',
-      'openai',
-      'OpenAI',
-      'GPT-4.1',
-      'GPT-4.1'
+      'agnes:agnes-2.0-flash',
+      'agnes',
+      'Agnes',
+      'Agnes 2.0 Flash',
+      'Agnes Flash'
     );
 
     const conversation = await prisma.conversation.create({
@@ -338,7 +338,7 @@ describe('/api/conversations/[id]/messages', () => {
   });
 
   it('streams the user message, assistant deltas, and final persisted assistant message', async () => {
-    vi.stubEnv('OPENAI_API_KEY', 'openai-test-key');
+    vi.stubEnv('AGNES_API_KEY', 'agnes-test-key');
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
@@ -362,11 +362,11 @@ describe('/api/conversations/[id]/messages', () => {
     });
 
     const model = await seedModelInfo(
-      'openai:gpt-4.1',
-      'openai',
-      'OpenAI',
-      'GPT-4.1',
-      'GPT-4.1'
+      'agnes:agnes-2.0-flash',
+      'agnes',
+      'Agnes',
+      'Agnes 2.0 Flash',
+      'Agnes Flash'
     );
 
     const conversation = await prisma.conversation.create({

@@ -15,7 +15,7 @@ AI ChatBot 是基于 Next.js App Router 的 Web 端聊天工作台，当前使�
 
 ## 数据流
 
-工作区加载时，客户端先请求 `/api/models` 获取可用模型，再请求 `/api/conversations` 和每个会话详情，组装出历史会话树。
+工作区加载时，客户端先请求 `/api/models` 获取可用模型，再请求 `/api/conversations` 和每个会话详情，组装出按“置顶 / 最近”分组的扁平历史列表。
 
 发送消息时，数据流为：
 
@@ -27,17 +27,14 @@ Workspace UI -> /api/conversations/[id]/messages -> sendMessage/sendMessageStrea
 
 ## 会话与分支
 
-每个 `Conversation` 归属于一个用户和一个模型。跨模型分支会创建新的 `Conversation`，设置 `sourceConversationId` 指向源会话，并复制源会话已有消息。历史面板根据 `sourceConversationId` 展示根会话和分支层级。
+每个 `Conversation` 归属于一个用户和一个模型。跨模型分支会创建新的 `Conversation`，设置 `sourceConversationId` 指向源会话，并复制源会话已有消息。历史面板扁平展示所有会话，分支来源通过独立图标和 Tooltip 解释。
 
 删除会话时，API 会删除目标会话及其子分支树。重命名和置顶通过同一个会话详情 route 的 `PATCH` 完成。
 
 ## 模型配置
 
-模型目录定义在 `src/modules/model/catalog.ts`。应用只暴露已配置环境变量的模型：
+模型目录定义在 `src/modules/model/catalog.ts`。当前内置模型只保留：
 
-- OpenAI：`OPENAI_API_KEY`
-- Anthropic：`ANTHROPIC_API_KEY`
-- DeepSeek：`DEEPSEEK_API_KEY`
-- Volcengine：`VOLCENGINE_API_KEY` 和 `VOLCENGINE_EP_ID`
+- Agnes 2.0 Flash：`agnes:agnes-2.0-flash`
 
-至少配置一家供应商后，工作区才有可用模型用于实际聊天。
+应用通过 OpenAI-compatible 请求接入 Agnes APIHub。配置 `AGNES_API_KEY` 后，工作区才有可用模型用于实际聊天；`AGNES_BASE_URL` 可选，默认值是 `https://apihub.agnes-ai.com/v1`。

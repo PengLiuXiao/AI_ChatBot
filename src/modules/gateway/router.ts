@@ -1,8 +1,8 @@
-import { anthropicProvider } from '@/modules/gateway/anthropic-provider';
-import { deepseekProvider } from '@/modules/gateway/deepseek-provider';
-import { openaiProvider } from '@/modules/gateway/openai-provider';
-import { volcengineProvider } from '@/modules/gateway/volcengine-provider';
-import type { ProviderResolution } from '@/modules/gateway/types';
+import { agnesProvider } from '@/modules/gateway/agnes-provider';
+import type { ProviderAdapter, ProviderResolution } from '@/modules/gateway/types';
+
+// Register additional providers here when onboarding new model suppliers.
+const PROVIDER_REGISTRY: ProviderAdapter[] = [agnesProvider];
 
 export class UnsupportedModelError extends Error {
   constructor(modelId: string) {
@@ -12,53 +12,24 @@ export class UnsupportedModelError extends Error {
 }
 
 export function resolveProviderByModelId(modelId: string): ProviderResolution {
-  if (openaiProvider.supportsModelId(modelId)) {
-    return {
-      providerId: openaiProvider.providerId,
-      providerName: openaiProvider.providerName
-    };
+  const adapter = PROVIDER_REGISTRY.find((p) => p.supportsModelId(modelId));
+
+  if (!adapter) {
+    throw new UnsupportedModelError(modelId);
   }
 
-  if (anthropicProvider.supportsModelId(modelId)) {
-    return {
-      providerId: anthropicProvider.providerId,
-      providerName: anthropicProvider.providerName
-    };
-  }
-
-  if (deepseekProvider.supportsModelId(modelId)) {
-    return {
-      providerId: deepseekProvider.providerId,
-      providerName: deepseekProvider.providerName
-    };
-  }
-
-  if (volcengineProvider.supportsModelId(modelId)) {
-    return {
-      providerId: volcengineProvider.providerId,
-      providerName: volcengineProvider.providerName
-    };
-  }
-
-  throw new UnsupportedModelError(modelId);
+  return {
+    providerId: adapter.providerId,
+    providerName: adapter.providerName
+  };
 }
 
-export function getAdapterByModelId(modelId: string) {
-  if (openaiProvider.supportsModelId(modelId)) {
-    return openaiProvider;
+export function getAdapterByModelId(modelId: string): ProviderAdapter {
+  const adapter = PROVIDER_REGISTRY.find((p) => p.supportsModelId(modelId));
+
+  if (!adapter) {
+    throw new UnsupportedModelError(modelId);
   }
 
-  if (anthropicProvider.supportsModelId(modelId)) {
-    return anthropicProvider;
-  }
-
-  if (deepseekProvider.supportsModelId(modelId)) {
-    return deepseekProvider;
-  }
-
-  if (volcengineProvider.supportsModelId(modelId)) {
-    return volcengineProvider;
-  }
-
-  throw new UnsupportedModelError(modelId);
+  return adapter;
 }

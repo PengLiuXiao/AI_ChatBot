@@ -62,15 +62,16 @@ describe('HttpSendMessageGateway', () => {
     vi.unstubAllGlobals();
   });
 
-  it('calls the OpenAI chat completions endpoint with the configured api key', async () => {
-    vi.stubEnv('OPENAI_API_KEY', 'openai-test-key');
+  it('calls the Agnes APIHub endpoint with the configured api key', async () => {
+    vi.stubEnv('AGNES_API_KEY', 'agnes-test-key');
+    vi.stubEnv('AGNES_BASE_URL', 'https://apihub.agnes-ai.com/v1');
     fetchMock.mockResolvedValue(
       new Response(
         JSON.stringify({
           choices: [
             {
               message: {
-                content: 'OpenAI response'
+                content: 'Agnes response'
               }
             }
           ]
@@ -93,8 +94,8 @@ describe('HttpSendMessageGateway', () => {
     const result = await gateway.generate({
       conversationId: 'conversation-1',
       userId: 'user-1',
-      modelId: 'openai:gpt-4.1',
-      providerId: 'openai',
+      modelId: 'agnes:agnes-2.0-flash',
+      providerId: 'agnes',
       content: '你好',
       parameterSnapshot: {
         systemPrompt: 'Be concise.',
@@ -106,20 +107,20 @@ describe('HttpSendMessageGateway', () => {
     });
 
     expect(result).toEqual({
-      content: 'OpenAI response'
+      content: 'Agnes response'
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('https://api.openai.com/v1/chat/completions');
+    expect(url).toBe('https://apihub.agnes-ai.com/v1/chat/completions');
     expect(init.headers).toMatchObject({
       'Content-Type': 'application/json',
-      Authorization: 'Bearer openai-test-key'
+      Authorization: 'Bearer agnes-test-key'
     });
 
     const payload = JSON.parse(String(init.body));
     expect(payload).toMatchObject({
-      model: 'gpt-4.1',
+      model: 'agnes-2.0-flash',
       temperature: 0.2,
       top_p: 0.8,
       max_tokens: 512
@@ -131,77 +132,9 @@ describe('HttpSendMessageGateway', () => {
     ]);
   });
 
-  it('calls the Anthropic messages endpoint with the provider-specific payload shape', async () => {
-    vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-test-key');
-    fetchMock.mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          content: [
-            {
-              type: 'text',
-              text: 'Anthropic response'
-            }
-          ]
-        }),
-        {
-          status: 200,
-          headers: {
-            'content-type': 'application/json'
-          }
-        }
-      )
-    );
-
-    const gateway = new HttpSendMessageGateway({
-      message: {
-        findMany: findMessagesMock
-      }
-    } as never);
-
-    const result = await gateway.generate({
-      conversationId: 'conversation-1',
-      userId: 'user-1',
-      modelId: 'anthropic:claude-sonnet',
-      providerId: 'anthropic',
-      content: '你好',
-      parameterSnapshot: {
-        systemPrompt: 'You are careful.',
-        temperature: 0.5,
-        topP: 0.9,
-        maxTokens: 640
-      },
-      userMessageId: 'message-1'
-    });
-
-    expect(result).toEqual({
-      content: 'Anthropic response'
-    });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('https://api.anthropic.com/v1/messages');
-    expect(init.headers).toMatchObject({
-      'content-type': 'application/json',
-      'x-api-key': 'anthropic-test-key',
-      'anthropic-version': '2023-06-01'
-    });
-
-    const payload = JSON.parse(String(init.body));
-    expect(payload).toMatchObject({
-      model: 'claude-sonnet',
-      system: 'You are careful.',
-      temperature: 0.5,
-      top_p: 0.9,
-      max_tokens: 640
-    });
-    expect(payload.messages).toEqual([
-      { role: 'user', content: '第一条用户消息' },
-      { role: 'assistant', content: '第一条助手回复' }
-    ]);
-  });
-
-  it('streams OpenAI-compatible chat completion deltas', async () => {
-    vi.stubEnv('OPENAI_API_KEY', 'openai-test-key');
+  it('streams Agnes chat completion deltas', async () => {
+    vi.stubEnv('AGNES_API_KEY', 'agnes-test-key');
+    vi.stubEnv('AGNES_BASE_URL', 'https://apihub.agnes-ai.com/v1');
     fetchMock.mockResolvedValue(
       streamResponse([
         'data: {"choices":[{"delta":{"content":"你"}}]}\n\n',
@@ -220,8 +153,8 @@ describe('HttpSendMessageGateway', () => {
       gateway.stream({
         conversationId: 'conversation-1',
         userId: 'user-1',
-        modelId: 'openai:gpt-4.1',
-        providerId: 'openai',
+        modelId: 'agnes:agnes-2.0-flash',
+        providerId: 'agnes',
         content: '你好',
         parameterSnapshot: {
           systemPrompt: 'Be concise.',
@@ -241,18 +174,8 @@ describe('HttpSendMessageGateway', () => {
     });
   });
 
-  it('streams Anthropic content block deltas', async () => {
-    vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-test-key');
-    fetchMock.mockResolvedValue(
-      streamResponse([
-        'event: content_block_delta\n',
-        'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"你"}}\n\n',
-        'event: content_block_delta\n',
-        'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"好"}}\n\n',
-        'event: message_stop\n',
-        'data: {"type":"message_stop"}\n\n'
-      ])
-    );
+  it('throws when AGNES_API_KEY is missing', async () => {
+    vi.stubEnv('AGNES_API_KEY', '');
 
     const gateway = new HttpSendMessageGateway({
       message: {
@@ -260,28 +183,21 @@ describe('HttpSendMessageGateway', () => {
       }
     } as never);
 
-    const chunks = await collectStream(
-      gateway.stream({
+    await expect(
+      gateway.generate({
         conversationId: 'conversation-1',
         userId: 'user-1',
-        modelId: 'anthropic:claude-sonnet',
-        providerId: 'anthropic',
+        modelId: 'agnes:agnes-2.0-flash',
+        providerId: 'agnes',
         content: '你好',
         parameterSnapshot: {
-          systemPrompt: 'You are careful.',
-          temperature: 0.5,
-          topP: 0.9,
-          maxTokens: 640
+          systemPrompt: '',
+          temperature: 0.7,
+          topP: 1,
+          maxTokens: 4096
         },
         userMessageId: 'message-1'
       })
-    );
-
-    expect(chunks).toEqual(['你', '好']);
-
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(JSON.parse(String(init.body))).toMatchObject({
-      stream: true
-    });
+    ).rejects.toThrow('API Key for agnes is missing');
   });
 });

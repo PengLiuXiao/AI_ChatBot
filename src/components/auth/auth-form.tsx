@@ -18,20 +18,30 @@ type ApiErrorResponse = {
 
 const modeCopy = {
   login: {
-    title: '登录您的账号',
-    button: '登录',
+    eyebrow: '欢迎回来',
+    title: '继续你的对话',
+    lead: '登录单人工作区，继续比较模型、延展上下文与管理会话分支。',
+    button: '登录工作区',
     submitPath: '/api/auth/login',
     footerCopy: '还没有账号？',
     footerCta: '立即注册',
-    footerHref: '/register'
+    footerHref: '/register',
+    navCta: '创建账户',
+    navHref: '/register',
+    footerNote: '登录后进入私有工作区'
   },
   register: {
-    title: '注册您的账号',
-    button: '注册',
+    eyebrow: '创建私有工作区',
+    title: '开始多模型对话',
+    lead: '创建账户后，即可在一个工作区中管理模型、会话与分支。',
+    button: '创建账户',
     submitPath: '/api/auth/register',
     footerCopy: '已经有账号？',
-    footerCta: '立即登录',
-    footerHref: '/login'
+    footerCta: '返回登录',
+    footerHref: '/login',
+    navCta: '已有账户',
+    navHref: '/login',
+    footerNote: '账户创建后进入私有工作区'
   }
 } as const;
 
@@ -61,6 +71,16 @@ export function AuthForm({ mode }: AuthFormProps) {
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+      setErrorMessage('请输入有效的邮箱地址。');
+      return;
+    }
+
+    if (password.length < 8) {
+      setErrorMessage('密码至少需要 8 个字符。');
+      return;
+    }
 
     try {
       setIsSubmitting(true);
@@ -101,21 +121,25 @@ export function AuthForm({ mode }: AuthFormProps) {
   }
 
   return (
-    <main className={styles.page}>
-      <div className={styles.shell}>
-        <div className={styles.brand}>
-          <div className={styles.brandTitle}>大模型体验平台</div>
-        </div>
+    <div className={styles.page}>
+      <nav className={styles.nav} aria-label="认证导航">
+        <Link className={styles.brand} href="/" aria-label="返回 LLM 对话平台">
+          <span className={styles.brandMark} aria-hidden="true">L</span>
+          <span>LLM 对话平台</span>
+        </Link>
+        <Link className={styles.navLink} href={copy.navHref}>{copy.navCta}</Link>
+      </nav>
 
-        <section className={styles.card} aria-label={copy.title}>
-          <div className={styles.header}>
-            <h1 className={styles.title}>{copy.title}</h1>
-          </div>
+      <main className={styles.main}>
+        <section className={styles.auth} aria-labelledby={`${mode}-title`}>
+          <p className={styles.eyebrow}>{copy.eyebrow}</p>
+          <h1 id={`${mode}-title`} className={styles.title}>{copy.title}</h1>
+          <p className={styles.lead}>{copy.lead}</p>
 
-          <form className={styles.form} onSubmit={handleSubmit}>
+          <form className={styles.card} onSubmit={handleSubmit} noValidate>
             <div className={styles.fieldGroup}>
               <label className={styles.label} htmlFor={`${mode}-email`}>
-                电子邮箱
+                邮箱
               </label>
               <input
                 id={`${mode}-email`}
@@ -123,6 +147,7 @@ export function AuthForm({ mode }: AuthFormProps) {
                 type="email"
                 autoComplete="email"
                 placeholder="name@example.com"
+                required
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
               />
@@ -137,7 +162,9 @@ export function AuthForm({ mode }: AuthFormProps) {
                 className={styles.field}
                 type="password"
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                placeholder="请输入您的密码"
+                placeholder={mode === 'login' ? '输入密码' : '至少 8 个字符'}
+                minLength={8}
+                required
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
               />
@@ -152,16 +179,18 @@ export function AuthForm({ mode }: AuthFormProps) {
             >
               {isSubmitting ? '提交中...' : copy.button}
             </button>
+            <p className={styles.switchCopy}>
+              {copy.footerCopy}{' '}
+              <Link className={styles.footerLink} href={copy.footerHref}>{copy.footerCta}</Link>
+            </p>
           </form>
-
-          <div className={styles.footer}>
-            <span>{copy.footerCopy}</span>
-            <Link className={styles.footerLink} href={copy.footerHref}>
-              {copy.footerCta}
-            </Link>
-          </div>
         </section>
-      </div>
-    </main>
+      </main>
+
+      <footer className={styles.footer}>
+        <span>LLM 对话平台 · 单人多模型工作台</span>
+        <span>{copy.footerNote}</span>
+      </footer>
+    </div>
   );
 }

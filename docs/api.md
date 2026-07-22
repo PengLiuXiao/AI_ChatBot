@@ -15,7 +15,7 @@
 
 - `GET /api/models`：返回当前环境变量已配置的模型列表。
 
-模型目录包含 OpenAI、Anthropic、DeepSeek 和 Volcengine。未配置 Key 的供应商不会出现在返回结果里。
+模型目录当前只包含 `agnes:agnes-2.0-flash`。未配置 `AGNES_API_KEY` 时返回空列表。
 
 ## Conversations
 

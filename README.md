@@ -1,6 +1,6 @@
 当前已实现能力：
 - 账号注册、登录、退出和 Cookie Session。
-- 按环境变量过滤可用模型，支持 OpenAI、Anthropic、DeepSeek、Volcengine。
+- 按环境变量过滤可用模型，当前内置模型只保留 Agnes 2.0 Flash。
 - 会话创建、查看、重命名、置顶和删除。
 - 基于历史消息创建跨模型分支。
 - 消息参数快照、SSE 流式回复和基础 Markdown 展示。
@@ -23,11 +23,8 @@
 
 ```bash
 DATABASE_URL="file:./dev.db"
-OPENAI_API_KEY="<your-openai-key>"
-ANTHROPIC_API_KEY="<your-anthropic-key>"
-DEEPSEEK_API_KEY="<your-deepseek-key>"
-VOLCENGINE_API_KEY="<your-volcengine-key>"
-VOLCENGINE_EP_ID="<your-doubao-endpoint-id>"
+AGNES_BASE_URL="https://apihub.agnes-ai.com/v1"
+AGNES_API_KEY="<your-agnes-key>"
 ```
 
 说明：
@@ -35,8 +32,9 @@ VOLCENGINE_EP_ID="<your-doubao-endpoint-id>"
 - SQLite 的 `file:` 相对路径会按 `prisma/schema.prisma` 所在目录解析，也就是 `prisma/`。
 - 推荐使用 `file:./dev.db`，最终会稳定落到 `prisma/dev.db`。
 - 旧配置 `file:./prisma/dev.db` 仍然兼容，但会解析到 `prisma/prisma/dev.db`；如果你已经在用这份库，应用会继续读到同一份数据。
-- 至少需要配置一家模型供应商的 Key 和对应端点才能实际聊天。
-- 模型列表会按环境变量过滤；未配置 Key 的供应商不会出现在工作区里。
+- `AGNES_API_KEY` 必填，否则工作区不会显示可用模型。
+- `AGNES_BASE_URL` 可选，未配置时默认使用 `https://apihub.agnes-ai.com/v1`。
+- 模型列表会按环境变量过滤；未配置 Key 时不会在工作区里显示模型。
 
 ## 本地开发启动
 
@@ -49,7 +47,7 @@ npm run dev
 
 启动后访问 `http://localhost:3000`。
 
-本地开发前需要先创建 `.env.local`，并至少配置 `DATABASE_URL` 和一家模型供应商的 Key。
+本地开发前需要先创建 `.env.local`，并至少配置 `DATABASE_URL` 和 `AGNES_API_KEY`。
 
 ## 服务器部署
 
@@ -63,7 +61,7 @@ npm run build
 npm run start
 ```
 
-服务器需要安装 Node.js 20+ 和 npm 10+。生产环境变量建议通过服务器环境变量或 `.env.production` 配置，至少包含 `DATABASE_URL` 和一家模型供应商的 Key。
+服务器需要安装 Node.js 20+ 和 npm 10+。生产环境变量建议通过服务器环境变量或 `.env.production` 配置，至少包含 `DATABASE_URL` 和 `AGNES_API_KEY`。
 
 当前项目默认使用 SQLite。单机小规模部署可以继续使用 SQLite；多实例部署、容器滚动发布、无持久磁盘平台不建议直接使用本地 SQLite 文件。
 

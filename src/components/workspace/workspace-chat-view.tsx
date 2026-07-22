@@ -9,12 +9,6 @@ type WorkspaceChatViewProps = {
   branch: WorkspaceBranch;
 };
 
-const roleLabelMap = {
-  system: 'SYSTEM',
-  user: 'USER',
-  assistant: 'ASSISTANT'
-} as const;
-
 type MarkdownBlock =
   | {
       type: 'paragraph';
@@ -22,6 +16,10 @@ type MarkdownBlock =
     }
   | {
       type: 'ordered-list';
+      items: string[];
+    }
+  | {
+      type: 'unordered-list';
       items: string[];
     };
 
@@ -47,11 +45,12 @@ function parseMarkdownBlocks(content: string): MarkdownBlock[] {
 
   const blocks: MarkdownBlock[] = [];
   let pendingListItems: string[] = [];
+  let pendingListType: 'ordered-list' | 'unordered-list' = 'ordered-list';
 
   function flushList() {
     if (pendingListItems.length > 0) {
       blocks.push({
-        type: 'ordered-list',
+        type: pendingListType,
         items: pendingListItems
       });
       pendingListItems = [];
@@ -67,9 +66,23 @@ function parseMarkdownBlocks(content: string): MarkdownBlock[] {
     }
 
     const orderedMatch = trimmedLine.match(/^\d+\.\s+(.*)$/);
+    const unorderedMatch = trimmedLine.match(/^[-*]\s+(.*)$/);
 
     if (orderedMatch) {
+      if (pendingListItems.length > 0 && pendingListType !== 'ordered-list') {
+        flushList();
+      }
+      pendingListType = 'ordered-list';
       pendingListItems.push(orderedMatch[1]);
+      continue;
+    }
+
+    if (unorderedMatch) {
+      if (pendingListItems.length > 0 && pendingListType !== 'unordered-list') {
+        flushList();
+      }
+      pendingListType = 'unordered-list';
+      pendingListItems.push(unorderedMatch[1]);
       continue;
     }
 
@@ -105,6 +118,16 @@ function MarkdownMessage({ content }: { content: string }) {
           );
         }
 
+        if (block.type === 'unordered-list') {
+          return (
+            <ul key={`list-${blockIndex}`} className={styles.markdownUnorderedList}>
+              {block.items.map((item, itemIndex) => (
+                <li key={`${item}-${itemIndex}`}>{renderInlineMarkdown(item)}</li>
+              ))}
+            </ul>
+          );
+        }
+
         return (
           <p key={`paragraph-${blockIndex}`} className={styles.markdownParagraph}>
             {renderInlineMarkdown(block.text)}
@@ -130,6 +153,7 @@ export function WorkspaceChatView({ branch }: WorkspaceChatViewProps) {
     <div className={styles.messages} aria-label="消息列表">
       {branch.messages.map((message) => {
         const isUser = message.role === 'user';
+        const isSystem = message.role === 'system';
 
         return (
           <article
@@ -139,20 +163,27 @@ export function WorkspaceChatView({ branch }: WorkspaceChatViewProps) {
               isUser ? styles.messageUser : styles.messageAssistant
             ].join(' ').trim()}
           >
-            <div className={styles.messageMeta}>{roleLabelMap[message.role]}</div>
-            <div
-              className={[
-                styles.messageBubble,
-                message.status === 'error' ? styles.messageBubbleError : ''
-              ].join(' ').trim()}
-            >
-              {isUser ? message.content : null}
-              {!isUser && message.status === 'streaming' && !message.content ? (
-                <StreamingIndicator />
-              ) : null}
-              {!isUser && (message.status !== 'streaming' || message.content) ? (
-                <MarkdownMessage content={message.content} />
-              ) : null}
+            <div className={[styles.messageAvatar, isUser ? styles.messageAvatarUser : ''].join(' ').trim()}>
+              {isUser ? '你' : isSystem ? 'S' : 'AI'}
+            </div>
+            <div className={styles.messageBody}>
+              <div className={styles.messageMeta}>
+                {isUser ? '你' : isSystem ? '系统' : branch.modelDisplayName}
+              </div>
+              <div
+                className={[
+                  styles.messageBubble,
+                  message.status === 'error' ? styles.messageBubbleError : ''
+                ].join(' ').trim()}
+              >
+                {isUser ? message.content : null}
+                {!isUser && message.status === 'streaming' && !message.content ? (
+                  <StreamingIndicator />
+                ) : null}
+                {!isUser && (message.status !== 'streaming' || message.content) ? (
+                  <MarkdownMessage content={message.content} />
+                ) : null}
+              </div>
             </div>
           </article>
         );
