@@ -28,16 +28,27 @@ type RouteContext = {
   }>;
 };
 
-function mapGatewayErrorCode(error: unknown): 'MODEL_TIMEOUT' | 'MODEL_UNAVAILABLE' {
+function mapGatewayErrorCode(error: unknown): string {
   if (error && typeof error === 'object' && 'code' in error) {
-    const code = String((error as { code: unknown }).code).toUpperCase();
+    const code = String((error as { code: unknown }).code);
     if (code === 'TIMEOUT' || code === 'MODEL_TIMEOUT') {
       return 'MODEL_TIMEOUT';
     }
+    if (code.startsWith('MODEL_') || code.startsWith('HTTP_')) {
+      return code;
+    }
   }
 
-  if (error instanceof Error && /timeout/i.test(error.message)) {
-    return 'MODEL_TIMEOUT';
+  if (error instanceof Error) {
+    if (/timeout/i.test(error.message)) {
+      return 'MODEL_TIMEOUT';
+    }
+    if (/ENOTFOUND/i.test(error.message)) {
+      return 'MODEL_DNS_ERROR';
+    }
+    if (error.message.startsWith('HTTP_')) {
+      return error.message;
+    }
   }
 
   return 'MODEL_UNAVAILABLE';

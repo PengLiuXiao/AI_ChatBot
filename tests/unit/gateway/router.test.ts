@@ -13,6 +13,13 @@ describe('resolveProviderByModelId', () => {
     });
   });
 
+  it('resolves deepseek model ids to the deepseek provider', () => {
+    expect(resolveProviderByModelId('deepseek:deepseek-v4-flash')).toEqual({
+      providerId: 'deepseek',
+      providerName: 'DeepSeek'
+    });
+  });
+
   it('throws UNSUPPORTED_MODEL for unknown model ids', () => {
     expect(() => resolveProviderByModelId('openai:gpt-4.1')).toThrow(
       UnsupportedModelError

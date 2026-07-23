@@ -153,6 +153,20 @@
   width: 294px;
 }
 
+.modelPickerHeader {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.workspaceHeaderActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .modelButton {
   width: 100%;
   min-height: 44px;

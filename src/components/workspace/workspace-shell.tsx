@@ -37,13 +37,27 @@ function createTemporaryMessageId(prefix: string) {
 }
 
 function getSendErrorMessage(error: unknown) {
+  if (error instanceof ApiRequestError && error.code) {
+    if (error.code === 'MODEL_DNS_ERROR') {
+      return '无法连接模型服务：域名 apihub.agnes-ai.com 无法解析 (ENOTFOUND)。请检查网络/代理/Hosts，或在 .env.local 中配置有效可达的 AGNES_BASE_URL。';
+    }
+    if (error.code === 'MODEL_CONNECTION_REFUSED') {
+      return '无法连接模型服务：目标服务器拒绝连接 (ECONNREFUSED)。请检查 API 地址与端口。';
+    }
+    if (error.code.startsWith('HTTP_')) {
+      const parts = error.code.split(':');
+      const statusStr = parts[0].replace('HTTP_', '');
+      const detail = parts.slice(1).join(':').trim();
+      return `模型接口返回错误 (HTTP ${statusStr})${detail ? `: ${detail}` : ''}`;
+    }
+  }
   return hasApiErrorCode(error, 'MODEL_NOT_CONFIGURED')
     ? '当前模型未配置，请切换到已配置模型或补充环境变量。'
     : hasApiErrorCode(error, 'INVALID_INPUT')
       ? '请先输入你的问题，再开始第一条对话。'
       : hasApiErrorCode(error, 'MODEL_TIMEOUT')
         ? '模型响应超时，请稍后重试。'
-        : '发送失败，请稍后重试。';
+        : '发送失败，请检查模型服务接口地址与 API Key。';
 }
 
 function GearIcon() {
@@ -452,26 +466,13 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
     }
   }
 
-  async function handleSelectModel(modelId: string) {
+  async function handleCreateBranch(targetModelId?: string) {
     if (!selectedBranch) {
-      const model = models.find((item) => item.id === modelId);
-
-      if (!model) {
-        return;
-      }
-
-      setDraftModelId(model.id);
-      setDraftParameters({ ...model.defaultParameters });
-      setIsModelPickerOpen(false);
       return;
     }
 
-    if (selectedBranch.modelId === modelId) {
-      setIsModelPickerOpen(false);
-      return;
-    }
-
-    const model = models.find((item) => item.id === modelId);
+    const modelId = targetModelId ?? selectedBranch.modelId;
+    const model = models.find((item) => item.id === modelId) ?? models[0];
 
     if (!model) {
       return;
@@ -500,7 +501,7 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
           'content-type': 'application/json'
         },
         body: JSON.stringify({
-          newModelId: modelId
+          newModelId: model.id
         })
       });
 
@@ -513,9 +514,26 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
       setErrorMessage(
         hasApiErrorCode(error, 'MODEL_NOT_CONFIGURED')
           ? '目标模型当前不可用，请先补充环境变量配置。'
-          : '模型切换失败，请稍后重试。'
+          : '创建对话分支失败，请稍后重试。'
       );
     }
+  }
+
+  async function handleSelectModel(modelId: string) {
+    if (!selectedBranch) {
+      const model = models.find((item) => item.id === modelId);
+
+      if (!model) {
+        return;
+      }
+
+      setDraftModelId(model.id);
+      setDraftParameters({ ...model.defaultParameters });
+      setIsModelPickerOpen(false);
+      return;
+    }
+
+    await handleCreateBranch(modelId);
   }
 
   async function handleSendMessage() {
@@ -800,6 +818,9 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
 
         {isModelPickerOpen ? (
           <div className={styles.modelPicker} role="menu" aria-label="模型选择列表">
+            <div className={styles.modelPickerHeader}>
+              <span>切换模型将保留当前历史并创建新对话分支</span>
+            </div>
             {models.map((model) => {
               const isActive = model.id === (selectedBranch?.modelId ?? draftModelId ?? null);
               return (
@@ -816,7 +837,7 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
                 >
                   <span className={styles.modelButtonRow}>
                     <strong>{model.displayName}</strong>
-                    {isActive ? <span className={styles.modelTag}>当前使用</span> : null}
+                    {isActive ? <span className={styles.modelTag}>当前使用</span> : <span className={styles.modelTag}>分叉衍生</span>}
                   </span>
                   {isActive ? <span className={styles.modelCheck}>✓</span> : null}
                 </button>
@@ -937,17 +958,29 @@ export function WorkspaceShell({ currentUser }: WorkspaceShellProps) {
                   <span>当前会话</span>
                 </p>
               </div>
-              <button
-                type="button"
-                className={[styles.outlineButton, styles.desktopParameterButton].join(' ').trim()}
-                onClick={(event) => {
-                  drawerTriggerRef.current = event.currentTarget;
-                  setIsPanelOpen(true);
-                  setIsModelPickerOpen(false);
-                }}
-              >
-                调整参数
-              </button>
+              <div className={styles.workspaceHeaderActions}>
+                {selectedBranch ? (
+                  <button
+                    type="button"
+                    className={styles.outlineButton}
+                    onClick={() => void handleCreateBranch()}
+                    title="复制当前会话历史并开启独立子分支"
+                  >
+                    创建对话分支
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className={[styles.outlineButton, styles.desktopParameterButton].join(' ').trim()}
+                  onClick={(event) => {
+                    drawerTriggerRef.current = event.currentTarget;
+                    setIsPanelOpen(true);
+                    setIsModelPickerOpen(false);
+                  }}
+                >
+                  调整参数
+                </button>
+              </div>
             </header>
 
             {selectedBranch ? (

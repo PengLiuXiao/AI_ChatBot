@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { HttpSendMessageGateway } from '@/modules/gateway/http-gateway';
+import {
+  buildChatCompletionsUrl,
+  HttpSendMessageGateway
+} from '@/modules/gateway/http-gateway';
 
 const findMessagesMock = vi.fn();
 const fetchMock = vi.fn();
@@ -199,5 +202,20 @@ describe('HttpSendMessageGateway', () => {
         userMessageId: 'message-1'
       })
     ).rejects.toThrow('API Key for agnes is missing');
+  });
+
+  it('normalizes base URLs and full endpoint URLs correctly without duplicate path', () => {
+    expect(buildChatCompletionsUrl('https://apihub.agnes-ai.com/v1')).toBe(
+      'https://apihub.agnes-ai.com/v1/chat/completions'
+    );
+    expect(buildChatCompletionsUrl('https://apihub.agnes-ai.com/v1/chat/completions')).toBe(
+      'https://apihub.agnes-ai.com/v1/chat/completions'
+    );
+    expect(buildChatCompletionsUrl('https://api.deepseek.com/chat/completions')).toBe(
+      'https://api.deepseek.com/chat/completions'
+    );
+    expect(buildChatCompletionsUrl('https://api.deepseek.com/v1/')).toBe(
+      'https://api.deepseek.com/v1/chat/completions'
+    );
   });
 });

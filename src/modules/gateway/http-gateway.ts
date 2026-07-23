@@ -6,6 +6,62 @@ import type {
   SendMessageGatewayResult
 } from '@/domain/message/send-message-service';
 
+// ---------------------------------------------------------------------------
+// Proxy-aware fetch: Node.js globalThis.fetch ignores http_proxy / https_proxy
+// environment variables. We detect them and use undici's ProxyAgent to tunnel
+// requests through the local proxy when present.
+// ---------------------------------------------------------------------------
+function getProxyUrl(): string | undefined {
+  return (
+    process.env.https_proxy ||
+    process.env.HTTPS_PROXY ||
+    process.env.http_proxy ||
+    process.env.HTTP_PROXY ||
+    undefined
+  );
+}
+
+let _proxyDispatcher: import('undici').Dispatcher | undefined;
+
+function getProxyDispatcher(): import('undici').Dispatcher | undefined {
+  const proxyUrl = getProxyUrl();
+  if (!proxyUrl) return undefined;
+
+  if (!_proxyDispatcher) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const undici = require('undici') as typeof import('undici');
+      _proxyDispatcher = new undici.ProxyAgent(proxyUrl);
+    } catch {
+      // undici not available as explicit dep – fall back to native fetch
+      console.warn(
+        '[gateway] undici not available, proxy env vars will be ignored. ' +
+          'Install undici (`npm i undici`) or run Node with --experimental-global-customevent.'
+      );
+    }
+  }
+  return _proxyDispatcher;
+}
+
+/**
+ * A thin wrapper around globalThis.fetch that routes through the local HTTP
+ * proxy when one is configured via environment variables.
+ */
+async function proxyFetch(
+  url: string,
+  init: RequestInit
+): Promise<Response> {
+  const dispatcher = getProxyDispatcher();
+  if (dispatcher) {
+    // undici-style fetch accepts `dispatcher` in the options bag
+    return (globalThis.fetch as (input: string, init?: Record<string, unknown>) => Promise<Response>)(
+      url,
+      { ...init, dispatcher } as unknown as Record<string, unknown>
+    );
+  }
+  return globalThis.fetch(url, init);
+}
+
 type ChatMessage = {
   role: 'system' | 'user' | 'assistant';
   content: string;
@@ -77,6 +133,14 @@ function buildConversationMessages(
 
 // Add new provider cases here when onboarding additional model suppliers.
 // All OpenAI-compatible providers can reuse buildOpenAICompatibleRequest.
+export function buildChatCompletionsUrl(baseUrl: string): string {
+  const cleanUrl = baseUrl.trim().replace(/\/+$/, '');
+  if (cleanUrl.endsWith('/chat/completions')) {
+    return cleanUrl;
+  }
+  return `${cleanUrl}/chat/completions`;
+}
+
 function getProviderRequest(
   input: SendMessageGatewayInput,
   messages: ChatMessage[],
@@ -95,7 +159,24 @@ function getProviderRequest(
       }
 
       return buildOpenAICompatibleRequest(
-        `${baseUrl.replace(/\/+$/, '')}/chat/completions`,
+        buildChatCompletionsUrl(baseUrl),
+        apiKey,
+        modelKey,
+        messages,
+        input,
+        options
+      );
+    }
+    case 'deepseek': {
+      const apiKey = env.DEEPSEEK_API_KEY || '';
+      const baseUrl = env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com';
+
+      if (!apiKey) {
+        throw new Error('API Key for deepseek is missing in environment variables.');
+      }
+
+      return buildOpenAICompatibleRequest(
+        buildChatCompletionsUrl(baseUrl),
         apiKey,
         modelKey,
         messages,
@@ -214,6 +295,45 @@ async function* readProviderStream(
   }
 }
 
+function mapFetchErrorToCode(fetchError: unknown): string {
+  const message = fetchError instanceof Error ? fetchError.message : String(fetchError);
+  const cause = (fetchError as { cause?: { code?: string; message?: string } })?.cause;
+  const causeCode = cause?.code || '';
+
+  if (causeCode === 'ENOTFOUND' || /ENOTFOUND/i.test(message)) {
+    return 'MODEL_DNS_ERROR';
+  }
+  if (causeCode === 'ECONNREFUSED' || /ECONNREFUSED/i.test(message)) {
+    return 'MODEL_CONNECTION_REFUSED';
+  }
+  return 'MODEL_UNAVAILABLE';
+}
+
+function parseHttpResponseError(status: number, statusText: string, errorText: string): Error & { code?: string } {
+  let detailMessage = statusText || `HTTP ${status}`;
+  try {
+    const parsed = JSON.parse(errorText) as {
+      error?: string | { message?: string };
+      message?: string;
+    };
+    if (typeof parsed.error === 'string') {
+      detailMessage = parsed.error;
+    } else if (parsed.error && typeof parsed.error === 'object' && parsed.error.message) {
+      detailMessage = parsed.error.message;
+    } else if (parsed.message) {
+      detailMessage = parsed.message;
+    }
+  } catch {
+    if (errorText && errorText.trim()) {
+      detailMessage = errorText.trim().slice(0, 150);
+    }
+  }
+
+  const error: Error & { code?: string } = new Error(`HTTP_${status}: ${detailMessage}`);
+  error.code = status === 504 ? 'MODEL_TIMEOUT' : `HTTP_${status}`;
+  return error;
+}
+
 export class HttpSendMessageGateway implements SendMessageGateway {
   constructor(private db: PrismaClient) {}
 
@@ -231,20 +351,26 @@ export class HttpSendMessageGateway implements SendMessageGateway {
     const messages = buildConversationMessages(input, history);
     const providerRequest = getProviderRequest(input, messages);
 
-    const response = await fetch(providerRequest.url, {
-      method: 'POST',
-      headers: providerRequest.headers,
-      body: JSON.stringify(providerRequest.body)
-    });
+    let response: Response;
+    try {
+      response = await proxyFetch(providerRequest.url, {
+        method: 'POST',
+        headers: providerRequest.headers,
+        body: JSON.stringify(providerRequest.body)
+      });
+    } catch (fetchError) {
+      console.error(`Gateway fetch failed for ${input.providerId}:`, fetchError);
+      const error: Error & { code?: string } = new Error(
+        fetchError instanceof Error ? fetchError.message : 'Network connection failed'
+      );
+      error.code = mapFetchErrorToCode(fetchError);
+      throw error;
+    }
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error(`Gateway error for ${input.providerId}:`, errorText);
-      const error: Error & { code?: string } = new Error(
-        `GATEWAY_ERROR: ${response.statusText}`
-      );
-      error.code = response.status === 504 ? 'MODEL_TIMEOUT' : 'MODEL_UNAVAILABLE';
-      throw error;
+      console.error(`Gateway error for ${input.providerId} (${response.status}):`, errorText);
+      throw parseHttpResponseError(response.status, response.statusText, errorText);
     }
 
     const data = await response.json();
@@ -268,20 +394,26 @@ export class HttpSendMessageGateway implements SendMessageGateway {
       stream: true
     });
 
-    const response = await fetch(providerRequest.url, {
-      method: 'POST',
-      headers: providerRequest.headers,
-      body: JSON.stringify(providerRequest.body)
-    });
+    let response: Response;
+    try {
+      response = await proxyFetch(providerRequest.url, {
+        method: 'POST',
+        headers: providerRequest.headers,
+        body: JSON.stringify(providerRequest.body)
+      });
+    } catch (fetchError) {
+      console.error(`Gateway stream fetch failed for ${input.providerId}:`, fetchError);
+      const error: Error & { code?: string } = new Error(
+        fetchError instanceof Error ? fetchError.message : 'Network connection failed'
+      );
+      error.code = mapFetchErrorToCode(fetchError);
+      throw error;
+    }
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error(`Gateway stream error for ${input.providerId}:`, errorText);
-      const error: Error & { code?: string } = new Error(
-        `GATEWAY_ERROR: ${response.statusText}`
-      );
-      error.code = response.status === 504 ? 'MODEL_TIMEOUT' : 'MODEL_UNAVAILABLE';
-      throw error;
+      console.error(`Gateway stream error for ${input.providerId} (${response.status}):`, errorText);
+      throw parseHttpResponseError(response.status, response.statusText, errorText);
     }
 
     if (!response.body) {

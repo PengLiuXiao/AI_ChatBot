@@ -1,8 +1,9 @@
 import { agnesProvider } from '@/modules/gateway/agnes-provider';
+import { deepseekProvider } from '@/modules/gateway/deepseek-provider';
 import type { ProviderAdapter, ProviderResolution } from '@/modules/gateway/types';
 
 // Register additional providers here when onboarding new model suppliers.
-const PROVIDER_REGISTRY: ProviderAdapter[] = [agnesProvider];
+const PROVIDER_REGISTRY: ProviderAdapter[] = [agnesProvider, deepseekProvider];
 
 export class UnsupportedModelError extends Error {
   constructor(modelId: string) {
